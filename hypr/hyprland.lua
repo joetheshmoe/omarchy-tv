@@ -83,11 +83,9 @@ hl.config({
     mouse_move_enables_dpms = true,
     exit_window_retains_fullscreen = true,
     middle_click_paste = false,
+    layers_hog_keyboard_focus = true,
     -- Nested, the scope omarchy-tv starts it in is the watchdog.
     disable_watchdog_warning = true,
-  },
-  layers = {
-    layers_hog_keyboard_focus = true,
   },
   render = {
     direct_scanout = 2, -- fullscreen video and games skip composition
