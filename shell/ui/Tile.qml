@@ -17,10 +17,19 @@ Item {
   readonly property string iconSource: app.icon ? Quickshell.iconPath(app.icon, true) : ""
 
   signal activated()
+  signal hovered()
+  signal held()
 
   width: Theme.px(compact ? 220 : 320)
   height: Theme.px(compact ? 140 : 180)
   z: focused ? 2 : 1
+
+  MouseTarget {
+    z: 3
+    onHovered: tile.hovered()
+    onPicked: tile.activated()
+    onPressAndHold: tile.held()
+  }
 
   Item {
     id: card

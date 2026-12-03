@@ -42,6 +42,16 @@ Singleton {
     tutorialDone: false,
     sounds: "soft",
     soundVolume: 0.6,
+    mouse: true,            // hover, click, wheel and right click on TV screens
+    mouseHover: true,
+    mouseRight: "back",     // back | menu
+    mouseGestures: false,   // the rest: extra buttons, inside apps too
+    mouseVolume: true,      // right button held + wheel
+    mouseSeek: true,        // front side button held + wheel
+    mouseFront: "guide",    // guide | mute | off
+    mouseRear: true,        // back; held, closes the app
+    mouseMiddle: "playpause", // playpause | off
+    mouseMiddleHold: "off", // guide | sleep | off
     layout: ({}),
     hidden: []
   })
@@ -680,6 +690,16 @@ Singleton {
     else if (action === "next" && p.canGoNext) p.next()
     else if (action === "previous" && p.canGoPrevious) p.previous()
     else if (action === "stop") p.stop()
+  }
+
+  // Play/pause from the mouse: the app's player if it has one, else the key a
+  // remote would have sent it.
+  function mousePlay() {
+    if (frontApp && playersFor(frontApp).length === 0) {
+      Hyprland.dispatch('hl.dsp.send_shortcut({ mods = "", key = "XF86AudioPlay", window = "activewindow" })')
+      return
+    }
+    mediaKey("play-pause")
   }
 
   // ---------------------------------------------------------------- toasts

@@ -21,7 +21,7 @@ FocusScope {
     {
       glyph: "󰊗", title: "Getting around",
       body: "Arrows to move, OK to open, Back to go back. On Home, Back jumps to the app you were just in.",
-      rows: [["󰊗", "Controller: D-pad or stick, A to open, B to go back"], ["󰄞", "Remote: arrows, OK, Back, Home"], ["󰌌", "Keyboard: arrows, Enter, Esc, tap Super for Home"]]
+      rows: [["󰊗", "Controller: D-pad or stick, A to open, B to go back"], ["󰄞", "Remote: arrows, OK, Back, Home"], ["󰌌", "Keyboard: arrows, Enter, Esc, tap Super for Home"], ["󰍽", "Mouse: click opens, wheel moves, right click goes back"]]
     },
     {
       glyph: "󰋜", title: "Home and the guide",
@@ -63,6 +63,7 @@ FocusScope {
   }
 
   Rectangle { anchors.fill: parent; color: Theme.alpha(Theme.backgroundDark, 0.94) }
+  MouseTarget { onPicked: if (!tut.current.toggles) tut.nextPage() }
 
   Rectangle {
     id: card
@@ -150,7 +151,7 @@ FocusScope {
         Label {
           anchors.right: parent.right
           anchors.verticalCenter: parent.verticalCenter
-          text: tut.current.toggles ? "OK toggles · Back: previous" : "OK / Right: next · Left: back · Menu: skip"
+          text: tut.current.toggles ? "OK toggles · Back: previous" : "OK / Right / click: next · Left: back · Menu: skip"
           size: 22
           color: Theme.muted
         }

@@ -11,12 +11,16 @@ FocusScope {
   property string title: ""
   property bool current: false
   property string liftedId: "" // the tile being moved
+  property bool frozen: false  // something is being moved; pointing is off
   property bool lifted: false  // the whole row is being moved
   property alias currentIndex: list.currentIndex
   readonly property var currentApp: model[list.currentIndex] || null
 
   signal activated(var app)
   signal menuRequested(var app)
+  signal pointed() // the mouse is on one of these tiles
+
+  function point(i) { list.currentIndex = i; pointed() }
 
   height: Theme.px(58) + Theme.px(180) + Theme.px(40)
 
@@ -49,7 +53,7 @@ FocusScope {
     reuseItems: true
     cacheBuffer: Theme.px(400)
     highlightMoveDuration: 160
-    highlightRangeMode: ListView.ApplyRange
+    highlightRangeMode: Input.mouseDriving ? ListView.NoHighlightRange : ListView.ApplyRange
     preferredHighlightBegin: Theme.px(40)
     preferredHighlightEnd: width - Theme.px(360)
     leftMargin: Theme.px(40)
@@ -61,11 +65,15 @@ FocusScope {
       app: modelData
       focused: row.current && ListView.isCurrentItem
       lifted: row.liftedId === modelData.id
+      onHovered: if (!row.frozen) row.point(index)
+      onActivated: { if (!row.frozen) row.point(index); row.activated(modelData) }
+      onHeld: if (!row.frozen) { row.point(index); row.menuRequested(modelData) }
     }
 
     onCurrentIndexChanged: if (activeFocus) Sfx.play("move")
 
     Keys.onPressed: function(e) {
+      Input.mouseDriving = false
       if (Nav.isSelect(e)) { row.activated(row.currentApp); e.accepted = true }
       else if (Nav.isMenu(e)) { row.menuRequested(row.currentApp); e.accepted = true }
     }

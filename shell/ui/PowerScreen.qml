@@ -12,7 +12,7 @@ FocusScope {
     { key: "yes", label: confirm === "reboot" ? "Restart" : "Shut down", glyph: "󰐥", danger: true, detail: Tv.running.length ? Tv.running.length + " open app(s) will close" : "" },
     { key: "no", label: "Cancel", glyph: "󰅖" }
   ] : [
-    { key: "suspend", label: "Sleep", glyph: "󰒲", detail: "Any key on the remote wakes it" },
+    { key: "suspend", label: "Sleep", glyph: "󰒲", detail: "A key, or whatever is set to wake it, brings it back" },
     { key: "exit", label: "Leave TV mode", glyph: "󰍃", detail: "Close TV apps and return to the desktop" },
     { key: "lock", label: "Lock", glyph: "󰌾", detail: "Locks the desktop session too" },
     { key: "reboot", label: "Restart", glyph: "󰜉" },

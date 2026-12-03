@@ -15,6 +15,8 @@ FocusScope {
   // Keep showing which row is selected while focus is elsewhere (a category
   // list beside its page).
   property bool keepHighlight: false
+  // Off where moving the selection changes the page: then only a click does.
+  property bool hoverSelects: true
   property alias currentIndex: list.currentIndex
   property alias list: list
   readonly property var currentItem: items[list.currentIndex] || null
@@ -23,6 +25,12 @@ FocusScope {
   signal adjust(var item, int step)
 
   function selectable(i) { var it = items[i]; return it && it.kind !== "header" && it.enabled !== false }
+  function point(i) {
+    if (!selectable(i)) return false
+    list.currentIndex = i
+    if (!menu.activeFocus) menu.forceActiveFocus()
+    return true
+  }
   function step(dir) {
     var i = list.currentIndex + dir
     while (i >= 0 && i < items.length && !selectable(i)) i += dir
@@ -39,13 +47,14 @@ FocusScope {
     interactive: false
     spacing: Theme.px(8)
     highlightMoveDuration: 140
-    highlightRangeMode: ListView.ApplyRange
+    highlightRangeMode: Input.mouseDriving ? ListView.NoHighlightRange : ListView.ApplyRange
     preferredHighlightBegin: height * 0.25
     preferredHighlightEnd: height * 0.75
     keyNavigationEnabled: false
 
     Keys.onPressed: function(e) {
       var it = menu.currentItem
+      Input.mouseDriving = false
       if (e.key === Qt.Key_Down) { menu.step(1); e.accepted = true }
       else if (e.key === Qt.Key_Up) { menu.step(-1); e.accepted = true }
       else if (e.key === Qt.Key_PageDown) { for (var i = 0; i < 6; i++) menu.step(1); e.accepted = true }
@@ -65,6 +74,27 @@ FocusScope {
       readonly property bool selected: ListView.isCurrentItem && !menu.activeFocus && menu.keepHighlight
       width: list.width
       height: header ? Theme.px(62) : Theme.px(menu.rowHeight)
+
+      MouseTarget {
+        z: 1
+        onHovered: if (menu.hoverSelects) menu.point(rowItem.index)
+        onPicked: function(mouse) {
+          var it = rowItem.modelData
+          if (!menu.point(rowItem.index)) return
+          if (it.kind === "slider") {
+            // Anywhere on the bar sets it; the arrows beside it step.
+            var x = mapToItem(track, mouse.x, 0).x
+            var near = Theme.px(60)
+            if (x < -near) return
+            var steps = x < 0 ? -1 : x > track.width ? 1 : Math.round((x / track.width - (it.level || 0)) / (it.step || 0.05))
+            if (steps) { Sfx.play("toggle"); menu.adjust(it, steps) }
+          } else if (it.kind === "choice") {
+            Sfx.play("toggle")
+            var cx = mapToItem(valueRow, mouse.x, 0).x
+            menu.adjust(it, cx >= -Theme.px(20) && cx < valueRow.width / 2 ? -1 : 1)
+          } else { Sfx.play(it.kind === "toggle" ? "toggle" : "select"); menu.activated(it) }
+        }
+      }
 
       Label {
         visible: rowItem.header
@@ -163,6 +193,7 @@ FocusScope {
             spacing: Theme.px(16)
             Glyph { text: ""; size: 26; color: plate.ink; opacity: rowItem.current ? 1 : 0 }
             Rectangle {
+              id: track
               anchors.verticalCenter: parent.verticalCenter
               width: Math.min(Theme.px(300), plate.width * 0.3); height: Theme.px(10); radius: Theme.round(height / 2)
               color: Theme.alpha(plate.ink, 0.25)

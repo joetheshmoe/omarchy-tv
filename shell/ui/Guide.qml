@@ -39,6 +39,8 @@ FocusScope {
 
   function reset() { menu.currentIndex = 0; menu.forceActiveFocus() }
 
+  MouseTarget { onPicked: Tv.guideShown = false }
+
   Rectangle {
     id: panel
     anchors.top: parent.top
@@ -46,6 +48,8 @@ FocusScope {
     anchors.left: parent.left
     width: Theme.px(640)
     color: Theme.alpha(Theme.background, 0.97)
+
+    MouseTarget {} // clicks on the panel stay on it
 
     Rectangle {
       anchors.right: parent.right

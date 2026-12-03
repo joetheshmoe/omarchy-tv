@@ -172,7 +172,7 @@ FocusScope {
     model: home.rowModel
     spacing: Theme.px(6)
     highlightMoveDuration: 220
-    highlightRangeMode: ListView.StrictlyEnforceRange
+    highlightRangeMode: Input.mouseDriving ? ListView.NoHighlightRange : ListView.StrictlyEnforceRange
     preferredHighlightBegin: 0
     preferredHighlightEnd: Theme.px(280)
     cacheBuffer: Theme.px(600)
@@ -187,13 +187,16 @@ FocusScope {
       focus: ListView.isCurrentItem
       liftedId: home.moving === "app" ? home.movingId : ""
       lifted: home.moving === "row" && modelData.id === home.movingId
-      onActivated: function(app) { Tv.open(app) }
+      frozen: !!home.moving
+      onPointed: { rows.currentIndex = index; if (!rows.activeFocus) rows.forceActiveFocus() }
+      onActivated: function(app) { if (home.moving) home.endMove(); else Tv.open(app) }
       onMenuRequested: function(app) { home.openMenu(app) }
     }
 
     onCurrentIndexChanged: if (activeFocus) Sfx.play("move")
 
     Keys.onPressed: function(e) {
+      Input.mouseDriving = false
       if (Nav.isBack(e)) { Tv.back(); e.accepted = true }
     }
   }
@@ -203,6 +206,7 @@ FocusScope {
     anchors.fill: parent
     visible: !!home.menuApp
     color: Theme.alpha(Theme.backgroundDark, 0.7)
+    MouseTarget { anchors.margins: -Theme.px(400); onPicked: home.closeMenu() } // to the screen's edges
 
     Rectangle {
       anchors.centerIn: parent
@@ -212,6 +216,7 @@ FocusScope {
       color: Theme.background
       border.width: Theme.px(2)
       border.color: Theme.popupBorder
+      MouseTarget {}
 
       Label {
         id: menuTitle

@@ -180,6 +180,43 @@ Singleton {
     function onFrontAppChanged() { root.pointerForced = false; root.setPointerKeys(false) }
   }
 
+  // ------------------------------------------------------------ a real mouse
+  readonly property bool mouseOn: Tv.settings.mouse !== false
+  readonly property bool mouseHover: Tv.settings.mouseHover !== false
+  // The mouse moved focus last: lists then scroll only as far as needed, so
+  // they don't slide away under the pointer. Arrow keys turn it off.
+  property bool mouseDriving: false
+  property var pointerAt: null
+  function pointerMoved(p) {
+    var last = pointerAt
+    if (last && Math.abs(p.x - last.x) < 2 && Math.abs(p.y - last.y) < 2) return false
+    pointerAt = p
+    if (!last) return false
+    if (mouseHover) mouseDriving = true
+    return true
+  }
+
+  // What hypr/mouse.lua should do with the wheel and the other buttons.
+  readonly property string mouseContext: !mouseOn ? "off" : overlayUp ? "shell" : (Tv.frontApp && Tv.inputMode !== "gamepad") ? "app" : "off"
+  readonly property string mouseConfig: {
+    var s = Tv.settings
+    function pick(v, allowed) { return allowed.indexOf(v) >= 0 ? v : "off" }
+    var app = Tv.frontApp ? Tv.appFor(Tv.frontApp) : {}
+    // YouTube's TV site goes back on Escape, like an app.
+    var browser = app.type === "web" && !/youtube\.com\/tv/.test(app.url || "")
+    return '{ context = "' + mouseContext + '", right = "' + (s.mouseRight === "menu" ? "menu" : "back") + '"'
+      + ', gestures = ' + (s.mouseGestures === true) + ', volume = ' + (s.mouseVolume !== false) + ', seek = ' + (s.mouseSeek !== false)
+      + ', rear = ' + (s.mouseRear !== false) + ', front = "' + pick(s.mouseFront, ["guide", "mute"]) + '"'
+      + ', middle = "' + pick(s.mouseMiddle, ["playpause"]) + '", middle_hold = "' + pick(s.mouseMiddleHold, ["guide", "sleep"]) + '"'
+      + ', back = "' + (browser ? "browser" : "escape") + '" }'
+  }
+  function syncMouse() { Hyprland.dispatch("omarchy_tv_mouse(" + mouseConfig + ")") }
+  onMouseConfigChanged: syncMouse()
+  Connections {
+    target: Hyprland
+    function onRawEvent(event) { if (event.name === "configreloaded") root.syncMouse() } // its Lua state is new
+  }
+
   // ------------------------------------------------------------ voice
   property bool talking: false
   property bool transcribing: false
@@ -192,7 +229,10 @@ Singleton {
 
   // A recorder left over from a shell that crashed mid-recording is stopped
   // as soon as the shell comes back.
-  Component.onCompleted: Quickshell.execDetached([Tv.tvRoot + "/bin/omarchy-tv-voice", "cancel"])
+  Component.onCompleted: {
+    syncMouse()
+    Quickshell.execDetached([Tv.tvRoot + "/bin/omarchy-tv-voice", "cancel"])
+  }
 
   Process {
     id: voiceCheck

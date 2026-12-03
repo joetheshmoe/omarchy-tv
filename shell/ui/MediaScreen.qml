@@ -18,6 +18,12 @@ FocusScope {
   function reset() { folder = rootFolder; list.currentIndex = 0; list.forceActiveFocus() }
   onRootFolderChanged: folder = rootFolder
 
+  function choose() {
+    var path = files.get(list.currentIndex, "filePath")
+    if (files.get(list.currentIndex, "fileIsDir")) { media.folder = path; list.currentIndex = 0 }
+    else Tv.launch(Object.assign({}, media.app, { file: path, name: files.get(list.currentIndex, "fileName"), player: Tv.settings.musicPlayer || "mpv" }))
+  }
+
   FolderListModel {
     id: files
     folder: "file://" + media.folder
@@ -60,7 +66,7 @@ FocusScope {
     model: files
     spacing: Theme.px(8)
     highlightMoveDuration: 120
-    highlightRangeMode: ListView.ApplyRange
+    highlightRangeMode: Input.mouseDriving ? ListView.NoHighlightRange : ListView.ApplyRange
     preferredHighlightBegin: height * 0.3
     preferredHighlightEnd: height * 0.7
     reuseItems: true
@@ -72,6 +78,10 @@ FocusScope {
       required property int index
       readonly property bool current: ListView.isCurrentItem && list.activeFocus
       width: list.width
+      MouseTarget {
+        onHovered: list.currentIndex = parent.index
+        onPicked: { list.currentIndex = parent.index; media.choose() }
+      }
       height: Theme.px(78)
       radius: Theme.r(14)
       color: current ? Theme.alpha(Theme.activeBorder, Math.max(0.28, Theme.selectedFill + 0.1)) : Theme.alpha(Theme.surface, 0.5)
@@ -101,10 +111,9 @@ FocusScope {
     onCurrentIndexChanged: if (activeFocus) Sfx.play("move")
 
     Keys.onPressed: function(e) {
+      Input.mouseDriving = false
       if (Nav.isSelect(e) && list.currentIndex >= 0) {
-        var path = files.get(list.currentIndex, "filePath")
-        if (files.get(list.currentIndex, "fileIsDir")) { media.folder = path; list.currentIndex = 0 }
-        else Tv.launch(Object.assign({}, media.app, { file: path, name: files.get(list.currentIndex, "fileName"), player: Tv.settings.musicPlayer || "mpv" }))
+        media.choose()
         e.accepted = true
       } else if (Nav.isBack(e)) {
         if (media.folder !== media.rootFolder) {

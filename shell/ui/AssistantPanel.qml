@@ -111,6 +111,10 @@ FocusScope {
           color: current ? Theme.alpha(Theme.activeBorder, Math.max(0.28, Theme.selectedFill + 0.1)) : Theme.alpha(Theme.surface, 0.8)
           border.width: current ? Theme.px(3) : Theme.px(1)
           border.color: current ? Theme.activeBorder : Theme.alpha(Theme.foreground, 0.12)
+          MouseTarget {
+            onHovered: panel.index = parent.index
+            onPicked: { panel.index = parent.index; Sfx.play("select"); panel.activate(parent.modelData.key) }
+          }
           Row {
             id: content
             anchors.centerIn: parent

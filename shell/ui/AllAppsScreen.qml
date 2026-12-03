@@ -28,6 +28,7 @@ FocusScope {
     title: all.query ? "“" + all.query + "”" : "All apps"
     glyph: "󰀻"
     hint: "Menu: add to Home · Up: search · Back: return"
+    MouseTarget { onPicked: all.startSearch() }
   }
 
   GridView {
@@ -46,7 +47,7 @@ FocusScope {
     keyNavigationEnabled: true
     model: all.results
     highlightMoveDuration: 150
-    highlightRangeMode: GridView.ApplyRange
+    highlightRangeMode: Input.mouseDriving ? GridView.NoHighlightRange : GridView.ApplyRange
     preferredHighlightBegin: Theme.px(20)
     preferredHighlightEnd: height - Theme.px(200)
     reuseItems: true
@@ -58,11 +59,15 @@ FocusScope {
       compact: true
       app: modelData
       focused: GridView.isCurrentItem && grid.activeFocus
+      onHovered: { grid.currentIndex = index; grid.forceActiveFocus() }
+      onActivated: { grid.currentIndex = index; Tv.open(modelData) }
+      onHeld: Tv.show("addapp", { preset: modelData })
     }
 
     onCurrentIndexChanged: if (activeFocus) Sfx.play("move")
 
     Keys.onPressed: function(e) {
+      Input.mouseDriving = false
       if (e.key === Qt.Key_Up && grid.currentIndex < Math.floor(grid.width / grid.cellWidth)) { all.startSearch(); e.accepted = true }
       else if (Nav.isSelect(e) && all.results[grid.currentIndex]) { Tv.open(all.results[grid.currentIndex]); e.accepted = true }
       else if (Nav.isMenu(e) && all.results[grid.currentIndex]) {
@@ -92,6 +97,7 @@ FocusScope {
     anchors.margins: -Theme.px(200)
     visible: all.searching
     color: Theme.alpha(Theme.backgroundDark, 0.9)
+    MouseTarget {}
     Keyboard {
       id: keyboard
       anchors.centerIn: parent

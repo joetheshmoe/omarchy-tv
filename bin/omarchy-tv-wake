@@ -1,0 +1,142 @@
+#!/bin/bash
+
+# omarchy-tv-wake: let a controller wake the computer from sleep.
+#
+#   omarchy-tv-wake [status]             What can wake it, and what could
+#   omarchy-tv-wake summary              The same in one line (TV Settings)
+#   omarchy-tv-wake enable [VID:PID...]  Turn it on: controllers and their
+#                                        Bluetooth adapter, or the ones named
+#   omarchy-tv-wake disable              Undo `enable`
+#
+# Linux leaves wake off for everything but keyboards (and, on some machines,
+# mice). `enable` writes a udev rule (asks for sudo) and, for Bluetooth, tells
+# BlueZ. Nothing here can help a device that doesn't support waking ("can't"
+# below), or firmware that cuts USB or Bluetooth power in sleep.
+
+set -uo pipefail
+
+sys=${OMARCHY_TV_SYS:-/sys}
+rules=${OMARCHY_TV_WAKE_RULES:-/etc/udev/rules.d/90-omarchy-tv-wake.rules}
+sudo=${OMARCHY_TV_SUDO-sudo}
+
+get() { cat "$1" 2>/dev/null || true; }
+
+# usb devices worth listing: "path vid:pid kind wake name"
+# kind: controller | bluetooth | input; wake: enabled | disabled | cant
+devices() {
+  local d i kind cls sub wake name
+  for d in "$sys"/bus/usb/devices/*; do
+    [[ -f $d/idVendor && $(get "$d/bDeviceClass") != 09 ]] || continue
+    kind=""
+    [[ $(get "$d/bDeviceClass") == e0 ]] && kind=bluetooth
+    for i in "$d"/*:*; do
+      [[ -d $i ]] || continue
+      cls=$(get "$i/bInterfaceClass") sub=$(get "$i/bInterfaceSubClass")
+      # Xbox pads and receivers (wired 5d, wireless 5d/81, Xbox One 47)
+      [[ $cls == ff && ($sub == 5d || $sub == 47) ]] && kind=controller
+      compgen -G "$i/*/input/input*/js*" >/dev/null && kind=controller
+      compgen -G "$i/input/input*/js*" >/dev/null && kind=controller
+      [[ $cls == 03 && -z $kind ]] && kind=input
+    done
+    [[ -n $kind ]] || continue
+    wake=$(get "$d/power/wakeup")
+    (((16#$(get "$d/bmAttributes") & 0x20) && 1)) && [[ -n $wake ]] || wake=cant
+    name=$(get "$d/product")
+    printf '%s\t%s:%s\t%s\t%s\t%s\n' "$d" "$(get "$d/idVendor")" "$(get "$d/idProduct")" "$kind" "$wake" "${name:-USB device}"
+  done
+}
+
+# Paired Bluetooth controllers: "object WakeAllowed name"
+bt_pads() {
+  [[ -z ${OMARCHY_TV_SYS:-} ]] && command -v busctl >/dev/null && command -v jq >/dev/null || return 0
+  busctl --system --json=short call org.bluez / org.freedesktop.DBus.ObjectManager GetManagedObjects 2>/dev/null |
+    jq -r '.data[0] | to_entries[] | .key as $path | .value["org.bluez.Device1"] // empty
+      | select(.Paired.data == true and .Icon.data == "input-gaming")
+      | [$path, (if .WakeAllowed then (.WakeAllowed.data | tostring) else "cant" end), (.Alias.data // "Controller")] | @tsv' 2>/dev/null
+}
+
+sleep_mode() { get "$sys/power/mem_sleep" | sed -n 's/.*\[\(.*\)\].*/\1/p'; }
+
+status() {
+  local path id kind wake name found=0
+  echo "Sleep state: $(sleep_mode) (deep = S3, s2idle = modern standby)"
+  while IFS=$'\t' read -r path id kind wake name; do
+    found=1
+    case $wake in enabled) wake="wakes" ;; disabled) wake="off" ;; *) wake="can't" ;; esac
+    printf '  %-6s %-10s %s  %s\n' "$wake" "$kind" "$id" "$name"
+  done < <(devices)
+  while IFS=$'\t' read -r path wake name; do
+    found=1
+    case $wake in true) wake="wakes" ;; false) wake="off" ;; *) wake="can't" ;; esac
+    printf '  %-6s %-10s %s (Bluetooth; its adapter must wake too)\n' "$wake" controller "$name"
+  done < <(bt_pads)
+  ((found)) || echo "  no USB input devices or Bluetooth adapters found"
+}
+
+summary() {
+  local all on off
+  all=$(devices | awk -F'\t' '$3 == "controller" || $3 == "bluetooth"')
+  on=$(awk -F'\t' '$4 == "enabled"' <<<"$all" | cut -f5 | paste -sd, | sed 's/,/, /g')
+  off=$(awk -F'\t' '$4 == "disabled"' <<<"$all" | cut -f5 | paste -sd, | sed 's/,/, /g')
+  if [[ -n $on ]]; then echo "On: $on"
+  elif [[ -n $off ]]; then echo "Off: $off"
+  else echo "No controller that can wake it is plugged in"; fi
+}
+
+enable() {
+  local picked="" path id kind wake name pads out up pci
+  pads=$(bt_pads)
+  while IFS=$'\t' read -r path id kind wake name; do
+    if (($#)); then
+      [[ " ${*,,} " == *" $id "* ]] || continue
+    else
+      [[ $kind == controller || ($kind == bluetooth && -n $pads) ]] || continue
+    fi
+    if [[ $wake == cant ]]; then echo "$name ($id) doesn't support waking the computer"; continue; fi
+    picked+="$path"$'\t'"$id"$'\t'"$name"$'\n'
+  done < <(devices)
+  if [[ -z $picked ]]; then
+    echo "Nothing to enable. Connect the controller and try again, or name a device from: omarchy-tv wake" >&2
+    return 1
+  fi
+  out="# Written by omarchy-tv-wake; remove with: omarchy-tv wake disable"$'\n'
+  while IFS=$'\t' read -r path id name; do
+    [[ -n $path ]] || continue
+    out+="ACTION==\"add|change\", SUBSYSTEM==\"usb\", ENV{DEVTYPE}==\"usb_device\", ATTR{idVendor}==\"${id%:*}\", ATTR{idProduct}==\"${id#*:}\", ATTR{power/wakeup}=\"enabled\""$'\n'
+    # The USB controller it hangs off has to pass the wake on.
+    up=$(readlink -f "$path")
+    pci=$(grep -oE '[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-9a-f]' <<<"$up" | tail -1)
+    [[ -n $pci ]] && out+="ACTION==\"add|change\", SUBSYSTEM==\"pci\", KERNEL==\"$pci\", ATTR{power/wakeup}=\"enabled\""$'\n'
+  done <<<"$picked"
+  printf '%s' "$out" | awk '!seen[$0]++' | $sudo tee "$rules" >/dev/null || return 1
+  if [[ -z ${OMARCHY_TV_SYS:-} ]]; then
+    $sudo udevadm control --reload && $sudo udevadm trigger --subsystem-match=usb --subsystem-match=pci --action=change --settle
+    while IFS=$'\t' read -r path wake name; do
+      [[ $wake == false ]] && { busctl --system set-property org.bluez "$path" org.bluez.Device1 WakeAllowed b true ||
+        echo "Bluetooth refused wake for $name" >&2; }
+    done <<<"$pads"
+  fi
+  while IFS=$'\t' read -r path id name; do [[ -n $path ]] && echo "Enabled: $name ($id)"; done <<<"$picked"
+  echo "Try it: sleep from the Power screen, then press the Guide button. If nothing happens, look in the firmware setup for \"wake on USB\"."
+}
+
+disable() {
+  local ids path id kind wake name
+  [[ -f $rules ]] || { echo "Nothing to undo"; return 0; }
+  ids=$(sed -n 's/.*idVendor}=="\([^"]*\)".*idProduct}=="\([^"]*\)".*/\1:\2/p' "$rules")
+  $sudo rm -f "$rules" || return 1
+  [[ -z ${OMARCHY_TV_SYS:-} ]] && $sudo udevadm control --reload
+  while IFS=$'\t' read -r path id kind wake name; do
+    grep -qx "$id" <<<"$ids" && [[ $wake == enabled ]] || continue
+    echo disabled | $sudo tee "$path/power/wakeup" >/dev/null && echo "Disabled: $name ($id)"
+  done < <(devices)
+}
+
+case ${1:-status} in
+status) status ;;
+summary) summary ;;
+enable) shift; enable "$@" ;;
+disable) disable ;;
+-h | --help | help) sed -n '3,16p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' ;;
+*) echo "omarchy-tv-wake: unknown command '$1' (try --help)" >&2; exit 2 ;;
+esac

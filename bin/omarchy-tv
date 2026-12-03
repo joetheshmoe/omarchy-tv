@@ -10,6 +10,7 @@
 #   omarchy-tv key KEY...   Send keys to the session (wtype -k names)
 #   omarchy-tv hyprctl ...  Run hyprctl against the TV compositor
 #   omarchy-tv autostart sync|status  Open at login / after sleep (TV Settings)
+#   omarchy-tv wake [status|enable|disable]  Let a controller wake the computer
 #
 # The session runs as a nested Hyprland inside the desktop's Hyprland, in the
 # systemd slice omarchy-tv.slice, so `stop` can always take all of it down.
@@ -221,6 +222,7 @@ UNIT
 }
 
 case $mode in
+wake) exec "$root/bin/omarchy-tv-wake" "$@" ;;
 autostart) autostart "${1:-status}" ;;
 start) require_control; start_session 0 ;;
 test) require_control; start_session 1 ;;
@@ -257,7 +259,7 @@ key)
   done
   ;;
 hyprctl) tvctl "$@" ;;
--h | --help | help) sed -n '3,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' ;;
+-h | --help | help) sed -n '3,18p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' ;;
 *)
   echo "omarchy-tv: unknown command '$mode' (try --help)" >&2
   exit 2

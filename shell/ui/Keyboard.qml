@@ -78,6 +78,7 @@ FocusScope {
   function type(c) { text += c; if (shift) shift = false; if (live) edited(text) }
   function erase() { text = text.slice(0, -1); if (live) edited(text) }
 
+  function point(r, c) { physical = false; row = r; col = c; if (!kb.activeFocus) kb.forceActiveFocus() }
   function move(dr, dc) {
     Sfx.play("move")
     row = Math.max(0, Math.min(keys.length - 1, row + dr))
@@ -150,6 +151,10 @@ FocusScope {
             color: current ? Theme.alpha(Theme.activeBorder, Math.max(0.28, Theme.selectedFill + 0.1)) : (modelData.k === "shift" && kb.shift ? Theme.alpha(Theme.accent, 0.4) : Theme.alpha(Theme.surface, 0.7))
             border.width: current ? Theme.px(3) : Theme.px(1)
             border.color: current ? Theme.activeBorder : Theme.alpha(Theme.foreground, 0.1)
+            MouseTarget {
+              onHovered: kb.point(keyRow.index, parent.index)
+              onPicked: { kb.point(keyRow.index, parent.index); kb.press(parent.modelData) }
+            }
             Text {
               textFormat: Text.PlainText
               anchors.centerIn: parent

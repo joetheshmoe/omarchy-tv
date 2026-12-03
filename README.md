@@ -130,6 +130,29 @@ afterwards, so nothing is doubled. Controllers are picked up when you plug them 
 marked `"input": "gamepad"` is in front, the bridge passes everything but Guide through,
 so games never get doubled input.
 
+**Mouse**: on the TV's own screens, pointing moves the focus, left click is OK, the wheel
+moves between rows and right click is Back. Holding the left button on a tile opens its
+options. *Settings › Mouse* turns any of it off, or makes right click open the options.
+
+*Button gestures*, off by default, also work inside apps (not Steam or other controller
+apps). Each can be changed or turned off on its own:
+
+| Gesture | Action |
+|---|---|
+| hold right + wheel | volume (a plain right click still reaches the app) |
+| hold front side button + wheel | seek (Left / Right) |
+| front side button | Home / guide, or mute |
+| rear side button | Back: Esc, or browser back in web apps; hold 0.55 s to close the app |
+| middle button | play / pause |
+| hold middle button 1.5 s | nothing, the guide, or sleep |
+
+They live in `hypr/mouse.lua`, as Hyprland binds; apps only lose the buttons in use.
+
+**Waking it up**: `omarchy-tv wake` lists what can wake the computer from sleep.
+`omarchy-tv wake enable` turns it on for connected controllers (a udev rule, so it asks for
+sudo; for Bluetooth pads it also sets BlueZ's `WakeAllowed`), `omarchy-tv wake disable`
+undoes it. The device has to support it, and the firmware has to keep it powered in sleep.
+
 **On the desktop**: while the TV window has focus, the desktop's Hyprland drops its own
 binds (a submap) so Super, volume and Home reach the TV. Ctrl+Alt+Shift+F12 hands the
 keyboard back to the desktop without leaving the TV.
@@ -333,6 +356,8 @@ headless output, so screenshots and key injection work while your screen stays a
 bin/omarchy-tv          session: start/stop/status/test/shot/key, desktop passthrough
 bin/omarchy-tv-app      app containers: run/close/kill/fg/bg/list
 bin/omarchy-tv-shell    runs the Quickshell UI and restarts it if it crashes
+bin/omarchy-tv-wake     which devices can wake the computer, and turning that on
+hypr/mouse.lua          wheel, right click and button gestures
 bin/omarchy-tv-gamepad  controller to remote and mouse bridge (evdev to uinput)
 bin/omarchy-tv-voice    mic recording, transcribed by Superwhisper
 bin/omarchy-tv-ask      one question to your Omarchy agent

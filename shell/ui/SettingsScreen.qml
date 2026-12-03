@@ -22,6 +22,7 @@ FocusScope {
     { key: "bluetooth", label: "Bluetooth", glyph: "󰂯", detail: "Remotes, controllers, speakers" },
     { key: "wifi", label: "Wi-Fi", glyph: "󰖩" },
     { key: "display", label: "Display", glyph: "󰍹", detail: "Size, overscan, screensaver" },
+    { key: "mouse", label: "Mouse", glyph: "󰍽", detail: "Clicks, wheel, extra buttons" },
     { key: "theme", label: "Theme", glyph: "󰏘", detail: "Omarchy themes, live" },
     { key: "apps", label: "Apps", glyph: "󰀻" },
     { key: "home", label: "Home", glyph: "\udb80\udedc", detail: "Rows, order, hidden apps" },
@@ -59,6 +60,13 @@ FocusScope {
     stdout: StdioCollector { onStreamFinished: settings.version = text.trim() }
   }
 
+  property string wakeSummary: ""
+  Process {
+    running: settings.visible && settings.category === "display"
+    command: [Tv.tvRoot + "/bin/omarchy-tv-wake", "summary"]
+    stdout: StdioCollector { onStreamFinished: settings.wakeSummary = text.trim() }
+  }
+
   function pct(v) { return Math.round(v * 100) + "%" }
 
   // Hear the pack (or volume) you just picked, once the new sounds load.
@@ -73,7 +81,7 @@ FocusScope {
       list.push({ kind: "header", label: "Interface sounds" })
       list.push({ key: "sfxpack", kind: "choice", label: "Sound pack", value: Sfx.enabled ? Sfx.packLabel(Sfx.pack) : "Off",
                   detail: "Your own: ~/.config/omarchy-tv/sounds/<name>/move.wav, select.wav, …" })
-      list.push({ key: "sfxvol", kind: "slider", label: "Interface volume", level: Sfx.volume, enabled: Sfx.enabled, detail: Math.round(Sfx.volume * 100) + "%" })
+      list.push({ key: "sfxvol", kind: "slider", label: "Interface volume", step: 0.1, level: Sfx.volume, enabled: Sfx.enabled, detail: Math.round(Sfx.volume * 100) + "%" })
       list.push({ kind: "header", label: "Play sound on" })
       var sinks = Tv.sinks
       for (var i = 0; i < sinks.length; i++) {
@@ -112,7 +120,23 @@ FocusScope {
       list.push({ key: "safe", kind: "choice", label: "Overscan margin", value: pct(Tv.settings.safe), detail: "Raise it if the edges are cut off" })
       list.push({ key: "login", kind: "toggle", label: "Open when I log in", on: !!Tv.settings.startOnLogin, detail: "Boot straight into the TV, full screen" })
       list.push({ key: "wake", kind: "toggle", label: "Open when it wakes from sleep", on: !!Tv.settings.startOnWake })
+      list.push({ key: "none", label: "Wake it with a controller", detail: (wakeSummary || "Checking…") + " · to change: omarchy-tv wake enable", enabled: false })
       list.push({ key: "ambient", kind: "choice", label: "Screensaver", value: Tv.settings.ambientMinutes > 0 ? Tv.settings.ambientMinutes + " min" : "Off", detail: "A dim clock on Home, against burn-in" })
+    } else if (c === "mouse") {
+      var s = Tv.settings, on = Input.mouseOn, gest = on && s.mouseGestures === true
+      list.push({ key: "set", id: "mouse", kind: "toggle", label: "Mouse on TV screens", on: on, detail: "Click opens, wheel moves, right click goes back" })
+      list.push({ key: "set", id: "mouseHover", kind: "toggle", label: "Pointing moves the focus", on: Input.mouseHover, enabled: on })
+      list.push({ key: "opt", id: "mouseRight", kind: "choice", label: "Right click", value: optLabel("mouseRight"), enabled: on, detail: "Holding the left button on a tile always opens its options" })
+      list.push({ kind: "header", label: "Like a remote, inside apps too" })
+      list.push({ key: "set", id: "mouseGestures", kind: "toggle", label: "Button gestures", on: s.mouseGestures === true, enabled: on, detail: "The apps no longer see the buttons used below" })
+      if (gest) {
+        list.push({ key: "set", id: "mouseVolume", kind: "toggle", label: "Hold right + wheel: volume", on: s.mouseVolume !== false, detail: "A plain right click still works" })
+        list.push({ key: "set", id: "mouseSeek", kind: "toggle", label: "Hold front side + wheel: seek", on: s.mouseSeek !== false })
+        list.push({ key: "opt", id: "mouseFront", kind: "choice", label: "Front side button", value: optLabel("mouseFront") })
+        list.push({ key: "set", id: "mouseRear", kind: "toggle", label: "Rear side button: Back", on: s.mouseRear !== false, detail: "Hold it to close the app" })
+        list.push({ key: "opt", id: "mouseMiddle", kind: "choice", label: "Middle button", value: optLabel("mouseMiddle") })
+        list.push({ key: "opt", id: "mouseMiddleHold", kind: "choice", label: "Hold middle button", value: optLabel("mouseMiddleHold"), detail: "For 1.5 seconds" })
+      }
     } else if (c === "theme") {
       for (var t = 0; t < themes.length; t++) {
         var on = themes[t] === currentTheme
@@ -203,6 +227,15 @@ FocusScope {
     return list[Math.max(0, Math.min(list.length - 1, i + step))]
   }
 
+  readonly property var options: ({
+    mouseRight: [["back", "Back"], ["menu", "Options"]],
+    mouseFront: [["guide", "Home / guide"], ["mute", "Mute"], ["off", "Nothing"]],
+    mouseMiddle: [["playpause", "Play / pause"], ["off", "Nothing"]],
+    mouseMiddleHold: [["off", "Nothing"], ["guide", "Home / guide"], ["sleep", "Sleep"]]
+  })
+  function optIndex(id) { return Math.max(0, options[id].findIndex(function(o) { return o[0] === Tv.settings[id] })) }
+  function optLabel(id) { return options[id][optIndex(id)][1] }
+
   function act(item) {
     switch (item.key) {
     case "mute": Tv.toggleMute(); break
@@ -222,6 +255,8 @@ FocusScope {
       else if (net.known || net.security === WifiSecurityType.Open || net.security === WifiSecurityType.Owe) net.connect()
       else { pskFor = net; keyboard.reset(""); }
       break
+    case "set": Tv.setSetting(item.id, !item.on); break
+    case "opt": adjust(item, 1); break
     case "zoom": case "safe": case "ambient": adjust(item, 1); break
     case "theme":
       Quickshell.execDetached(["omarchy", "theme", "set", item.name])
@@ -254,6 +289,10 @@ FocusScope {
 
   function adjust(item, step) {
     if (item.key === "volume") Tv.changeVolume(step * 0.05)
+    else if (item.key === "opt") {
+      var o = options[item.id]
+      Tv.setSetting(item.id, o[(optIndex(item.id) + step + o.length) % o.length][0])
+    }
     else if (item.key === "sfxpack") {
       var all = ["off"].concat(Sfx.packs)
       var i = all.indexOf(Sfx.enabled ? Sfx.pack : "off")
@@ -286,6 +325,7 @@ FocusScope {
     width: Theme.px(520)
     focus: true
     keepHighlight: true
+    hoverSelects: false
     items: settings.categories
     onCurrentItemChanged: if (currentItem) settings.category = currentItem.key
     onActivated: detail.forceActiveFocus()
@@ -318,6 +358,7 @@ FocusScope {
     anchors.margins: -Theme.px(200)
     visible: !!settings.pskFor
     color: Theme.alpha(Theme.backgroundDark, 0.92)
+    MouseTarget {}
     Column {
       anchors.centerIn: parent
       width: Theme.px(1200)

@@ -267,6 +267,9 @@ hl.define_submap("tv-pointer", function()
   hl.bind("XF86AudioLowerVolume", shell("volume-down"), { repeating = true })
 end)
 
+-- Mouse: wheel, right click and the optional button gestures.
+assert(loadfile(root .. "/hypr/mouse.lua"))(shell)
+
 -- Fullscreen escape hatch for the odd app that leaves it.
 hl.bind("SUPER + F", hl.dsp.window.fullscreen({ mode = "fullscreen" }))
 

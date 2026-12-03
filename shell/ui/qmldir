@@ -20,3 +20,4 @@ AssistantPanel 1.0 AssistantPanel.qml
 OmarchyMenuScreen 1.0 OmarchyMenuScreen.qml
 AddAppScreen 1.0 AddAppScreen.qml
 Tutorial 1.0 Tutorial.qml
+MouseTarget 1.0 MouseTarget.qml

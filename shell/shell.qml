@@ -115,6 +115,10 @@ ShellRoot {
       anchors.fill: parent
       visible: splash.visible || Tv.ambient
       Ambient { anchors.fill: parent; visible: Tv.ambient }
+      MouseTarget {
+        onHovered: Tv.ambient = false
+        onPicked: Tv.ambient = false
+      }
       Keys.onPressed: function(e) {
         if (Tv.ambient) Tv.ambient = false
         else if (e.key === Qt.Key_Escape || e.key === Qt.Key_Back || e.key === Qt.Key_Backspace) Tv.cancelLaunch()
@@ -445,6 +449,8 @@ ShellRoot {
   GlobalShortcut { appid: "omarchy-tv"; name: "volume-down"; onPressed: Tv.changeVolume(-0.05) }
   GlobalShortcut { appid: "omarchy-tv"; name: "mute"; onPressed: Tv.toggleMute() }
   GlobalShortcut { appid: "omarchy-tv"; name: "play-pause"; onPressed: Tv.mediaKey("play-pause") }
+  GlobalShortcut { appid: "omarchy-tv"; name: "mouse-play"; onPressed: Tv.mousePlay() }
+  GlobalShortcut { appid: "omarchy-tv"; name: "sleep"; onPressed: Tv.power("suspend") }
   GlobalShortcut { appid: "omarchy-tv"; name: "next"; onPressed: Tv.mediaKey("next") }
   GlobalShortcut { appid: "omarchy-tv"; name: "previous"; onPressed: Tv.mediaKey("previous") }
   GlobalShortcut { appid: "omarchy-tv"; name: "stop"; onPressed: Tv.mediaKey("stop") }
