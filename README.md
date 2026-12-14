@@ -7,9 +7,9 @@ full-screen, couch-first media station for streaming, music, games, your Omarchy
 your AI agent, all driven by a remote, a gamepad or your voice. When you want the desktop
 back, it's one button away.
 
-![Original Omarchy TV demo](docs/demo.gif)
+[![Omarchy TV on a night drive through the mountains, with a gamepad and the app launcher](docs/demo.gif)](https://github.com/joetheshmoe/omarchy-tv/raw/refs/heads/main/docs/demo.mp4)
 
-<sub>**▶ Watch it with sound:** [docs/demo.mp4](docs/demo.mp4) (60 fps, original soundtrack)</sub>
+**[▶ Watch Night Drive with sound](https://github.com/joetheshmoe/omarchy-tv/raw/refs/heads/main/docs/demo.mp4)** · 32 seconds · 1080p at 60 fps
 
 - **Console-grade navigation.** Big tiles, a guide button, and every app full screen. Works
   with any controller, TV remote, phone remote app or keyboard.
@@ -387,22 +387,25 @@ full screen at 1.5× with mouse mode on.
 - `~/.config/omarchy-tv/hyprland.lua`: extra Hyprland config for the TV session (loaded
   last).
 
-## Demo
+## Trailer
 
-`tools/demo.sh` records the demo above. It drives a hidden session with scripted remote
-presses, records it at 60 fps with wf-recorder, and hands the result to
-`tools/demo-edit.py`. That script cuts the scenes on the beat of the soundtrack, speeds up
-any waiting, and adds title cards and lower-third captions. The soundtrack (built in
-`tools/demo_audio.py`) is an original synthwave track. It includes every interface sound
-the TV played and the spoken request, which Piper TTS synthesizes and Superwhisper really
-transcribes.
+*Night Drive* follows a gamepad through the launcher, search, the sleep timer,
+Orbit and Echo. The film pairs offscreen captures of the real interface with
+an animated highway, an original score and the Felt sound pack. It uses a
+staged app list and clock. No streaming accounts or controller are needed.
 
-The demo session plays app audio into a silent sink. It shows a demo theme without
-touching yours, and it can't change your system volume.
+To rebuild [the film](docs/demo.mp4) and [the silent preview](docs/demo.gif)
+on Omarchy, run the following from the repository root.
 
+```sh
+tools/trailer/build.sh
 ```
-PIPER=/path/to/piper PIPER_VOICE=/path/to/voice.onnx tools/demo.sh
-```
+
+Pass an output directory as the first argument to keep a separate cut. The
+build uses Quickshell, Qt Test, FFmpeg with libx264, Python with NumPy, Pillow
+and Pycairo, Adwaita Sans and JetBrainsMono Nerd Font. It reads the Tokyo Night,
+Gruvbox, Flexoki Light and Catppuccin palettes from `/usr/share/omarchy/themes`.
+Captures use a temporary home and software rendering.
 
 ## Testing without seeing it
 
