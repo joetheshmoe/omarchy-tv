@@ -66,12 +66,21 @@ start_session() {
     while read -r mapper; do [[ -n $mapper ]] && systemctl --user start "$mapper" 2>/dev/null; done <"$state/paused-mappers"
   fi
   rm -rf "$state"
-  mkdir -p "$state"
+  mkdir -p -m 700 "$state"
+  if [[ $headless == 0 ]]; then mkdir -p "$HOME/.config/omarchy-tv"; fi
   # The desktop's compositor, for undoing key passthrough from inside the TV.
   printf '%s' "${HYPRLAND_INSTANCE_SIGNATURE:-}" >"$state/host.env"
 
   local cmd
   cmd="env OMARCHY_TV_ROOT=$(printf %q "$root") OMARCHY_TV_STATE=$(printf %q "$state") OMARCHY_TV_HEADLESS=$headless OMARCHY_TV_TEST=${OMARCHY_TV_TEST:-} OMARCHY_TV_DEMO=${OMARCHY_TV_DEMO:-}"
+  if [[ $headless == 1 ]]; then
+    # Pinning, layouts, game scores and sign-ins in a test stay temporary.
+    mkdir -p "$state/config"
+    for f in settings.json apps.json; do
+      if [[ -r $HOME/.config/omarchy-tv/$f ]]; then cp "$HOME/.config/omarchy-tv/$f" "$state/config/$f"; fi
+    done
+    cmd+=" OMARCHY_TV_CONFIG=$(printf %q "$state/config")"
+  fi
   # Demo recordings only: a scripted voice, a silent audio sink, a theme.
   if [[ -n ${OMARCHY_TV_DEMO:-} ]]; then
     for v in OMARCHY_TV_DEMO_VOICE PULSE_SINK OMARCHY_TV_THEME_DIR OMARCHY_TV_BACKGROUND OMARCHY_TV_THEME_GEN; do

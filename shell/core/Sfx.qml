@@ -34,6 +34,7 @@ Singleton {
   // One preloaded effect per event; switching packs just swaps sources.
   property var players: ({})
   Instantiator {
+    active: Tv.settingsLoaded && root.enabled && !root.silent
     model: root.events
     delegate: SoundEffect {
       required property string modelData
@@ -42,6 +43,7 @@ Singleton {
       // rebuilt from the log instead).
       volume: root.silent ? 0 : root.volume
       Component.onCompleted: { var p = root.players; p[modelData] = this; root.players = p }
+      Component.onDestruction: if (root.players[modelData] === this) delete root.players[modelData]
       onStatusChanged: {
         // A user pack without this event falls back to the soft one.
         if (status === SoundEffect.Error && String(source).indexOf("/sounds/soft/") < 0)

@@ -1,5 +1,6 @@
 pragma Singleton
 import QtQuick
+import "Library.js" as Library
 import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland
@@ -14,7 +15,7 @@ Singleton {
   readonly property string home: Quickshell.env("HOME")
   readonly property string tvRoot: Quickshell.env("OMARCHY_TV_ROOT") || (Quickshell.shellDir + "/..")
   readonly property string stateDir: Quickshell.env("OMARCHY_TV_STATE") || (Quickshell.env("XDG_RUNTIME_DIR") + "/omarchy-tv")
-  readonly property string configDir: home + "/.config/omarchy-tv"
+  readonly property string configDir: Quickshell.env("OMARCHY_TV_CONFIG") || (home + "/.config/omarchy-tv")
   readonly property string appTool: tvRoot + "/bin/omarchy-tv-app"
 
   // ---------------------------------------------------------------- UI state
@@ -29,6 +30,8 @@ Singleton {
 
   // ---------------------------------------------------------------- settings
   property var settings: ({
+    favorites: [],
+    brandColors: false,
     zoom: 1.0,
     safe: 0.04,
     pauseOnHome: true,
@@ -88,7 +91,12 @@ Singleton {
     printErrors: false
     onFileChanged: reload()
     onLoaded: {
-      try { root.settings = Object.assign({}, root.settings, JSON.parse(text())) } catch (e) {}
+      try {
+        var changed = Object.assign({}, root.settings, JSON.parse(text()))
+        // Ignore the file watch notification for our own save. Replacing
+        // settings unnecessarily resets the selected row and its delegates.
+        if (JSON.stringify(changed) !== JSON.stringify(root.settings)) root.settings = changed
+      } catch (e) {}
       root.settingsLoaded = true
     }
     onLoadFailed: root.settingsLoaded = true // first run: no file yet
@@ -116,7 +124,7 @@ Singleton {
     onLoaded: { try { root.userCatalog = JSON.parse(text()) } catch (e) { root.toast("~/.config/omarchy-tv/apps.json: " + e) } }
   }
 
-  readonly property var browsers: ["chromium", "google-chrome-stable", "google-chrome", "brave", "helium-browser"]
+  readonly property var browsers: ["chromium", "google-chrome-stable", "google-chrome", "brave", "brave-origin", "brave-browser", "helium-browser"]
 
   readonly property var mergedApps: {
     var byId = {}
@@ -133,13 +141,20 @@ Singleton {
     return order.map(function(id) { return byId[id] })
   }
 
+  // Only settings relevant to the library should invalidate the tile models.
+  readonly property var hiddenIds: settings.hidden
+  readonly property var layout: settings.layout
+  readonly property bool desktopRow: !!settings.showDesktopRow
+  readonly property var favoriteIds: settings.favorites || []
+
   function available(app) {
-    if (!probed) return !app.needs
-    if (app.hidden || (settings.hidden || []).indexOf(app.id) >= 0) return false
+    if (app.hidden || (hiddenIds || []).indexOf(app.id) >= 0) return false
+    if (!probed) return false
+    if (app.browser && !present[app.browser]) return false
     var needs = app.needs || []
     for (var i = 0; i < needs.length; i++) if (!present[needs[i]]) return false
     if (app.type === "web" || app.type === "vibes") {
-      var any = false
+      var any = !!app.browser
       for (var b = 0; b < browsers.length; b++) if (present[browsers[b]]) any = true
       if (!any) return false
     }
@@ -162,9 +177,9 @@ Singleton {
   // show up.
   readonly property var rowDefs: {
     var defs = ((userCatalog.rows && userCatalog.rows.length) ? userCatalog.rows : (baseCatalog.rows || [])).slice()
-    var extra = (settings.layout && settings.layout.extraRows) || []
+    var extra = (layout && layout.extraRows) || []
     for (var e = 0; e < extra.length; e++) if (!defs.some(function(d) { return d.id === extra[e].id })) defs.push(extra[e])
-    var order = (settings.layout && settings.layout.rowOrder) || []
+    var order = (layout && layout.rowOrder) || []
     var base = defs.slice()
     // The engine's sort isn't stable: break ties on the catalog's order.
     defs.sort(function(a, b) {
@@ -175,25 +190,31 @@ Singleton {
   }
 
   function rowOf(app) {
-    var rows = (settings.layout && settings.layout.rows) || {}
+    var rows = (layout && layout.rows) || {}
     for (var r in rows) if (rows[r].indexOf(app.id) >= 0) return r
     return app.row || "apps"
   }
 
   readonly property var layoutRows: {
-    var placed = (settings.layout && settings.layout.rows) || {}
-    var hiddenRows = (settings.layout && settings.layout.hiddenRows) || []
+    var placed = (layout && layout.rows) || {}
+    var hiddenRows = (layout && layout.hiddenRows) || []
     var out = []
+    var grouped = Object.create(null)
+    for (var app of apps) {
+      var id = rowOf(app)
+      if (!grouped[id]) grouped[id] = []
+      grouped[id].push(app)
+    }
     for (var r = 0; r < rowDefs.length; r++) {
       var def = rowDefs[r]
-      var list = apps.filter(function(a) { return root.rowOf(a) === def.id })
-      if (def.id === "apps" && settings.showDesktopRow) {
+      var list = grouped[def.id] || []
+      if (def.id === "apps" && desktopRow) {
         var have = list.map(function(a) { return a.id })
         list = list.concat(desktopApps.filter(function(d) { return have.indexOf(d.id) < 0 }).slice(0, 18))
       }
       var order = placed[def.id] || []
       var base = list.slice()
-      list.sort(function(a, b) {
+      if (order.length) list.sort(function(a, b) {
         var ia = order.indexOf(a.id), ib = order.indexOf(b.id)
         if (ia >= 0 && ib >= 0) return ia - ib
         if (ia >= 0) return -1
@@ -205,11 +226,24 @@ Singleton {
     return out
   }
 
+  function pinned(id) { return (settings.favorites || []).indexOf(id) >= 0 }
+  function pin(app) {
+    var ids = (settings.favorites || []).filter(function(id) { return id !== app.id })
+    var add = !pinned(app.id)
+    if (add) ids.push(app.id)
+    setSetting("favorites", ids)
+    toast(app.name + (add ? " pinned to Favorites" : " unpinned"))
+  }
+  readonly property var favorites: {
+    var ids = favoriteIds
+    return Library.pins(ids, appIndex, ids.some(function(id) { return id.startsWith("desk_") }) ? desktopIndex : {})
+  }
   readonly property var rows: {
     var out = []
     if (running.length > 0) {
       out.push({ id: "running", title: "Open now", apps: running.map(function(id) { return root.appFor(id) }) })
     }
+    if (favorites.length) out.push({ id: "favorites", title: "Favorites", apps: favorites })
     for (var r = 0; r < layoutRows.length; r++) {
       var row = layoutRows[r]
       if (!row.hidden && row.apps.length) out.push(row)
@@ -224,8 +258,8 @@ Singleton {
     return {
       rowOrder: layoutRows.map(function(r) { return r.id }),
       rows: rows,
-      hiddenRows: ((settings.layout && settings.layout.hiddenRows) || []).slice(),
-      extraRows: ((settings.layout && settings.layout.extraRows) || []).slice()
+      hiddenRows: ((layout && layout.hiddenRows) || []).slice(),
+      extraRows: ((layout && layout.extraRows) || []).slice()
     }
   }
 
@@ -306,11 +340,12 @@ Singleton {
     next.apps = list
     writeUserCatalog(next)
     // Put it at the end of its row and make sure it isn't hidden.
-    if ((settings.hidden || []).indexOf(app.id) >= 0) setSetting("hidden", settings.hidden.filter(function(id) { return id !== app.id }))
+    if ((hiddenIds || []).indexOf(app.id) >= 0) setSetting("hidden", settings.hidden.filter(function(id) { return id !== app.id }))
     toast(app.name + " added to " + ((rowDefs.find(function(r) { return r.id === app.row }) || {}).title || "Home"))
   }
 
   function removeApp(app) {
+    if (pinned(app.id)) setSetting("favorites", settings.favorites.filter(function(id) { return id !== app.id }))
     if (isCustom(app.id)) {
       var next = Object.assign({}, userCatalog)
       next.apps = (next.apps || []).filter(function(a) { return a.id !== app.id })
@@ -335,8 +370,12 @@ Singleton {
     running: false
     command: {
       var names = root.browsers.concat(["mpv", "steam"])
-      for (var i = 0; i < root.mergedApps.length; i++) names = names.concat(root.mergedApps[i].needs || [])
-      return ["sh", "-c", "for c in \"$@\"; do command -v \"$c\" >/dev/null 2>&1 && echo \"$c\"; done", "probe"].concat(names)
+      for (var i = 0; i < root.mergedApps.length; i++) {
+        var a = root.mergedApps[i]
+        names = names.concat(a.needs || [])
+        if (a.browser) names.push(a.browser)
+      }
+      return ["sh", "-c", "for c in \"$@\"; do command -v \"$c\" >/dev/null 2>&1 && echo \"$c\"; done", "probe"].concat(Array.from(new Set(names)))
     }
     stdout: StdioCollector {
       onStreamFinished: {
@@ -349,7 +388,7 @@ Singleton {
     }
   }
   onMergedAppsChanged: probeTimer.restart()
-  Timer { id: probeTimer; interval: 150; onTriggered: probe.running = true }
+  Timer { id: probeTimer; interval: 12; onTriggered: probe.running = true }
 
   // ---------------------------------------------------------------- desktop apps
   function slug(s) { return String(s).toLowerCase().replace(/\.desktop$/, "").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40) }
@@ -358,17 +397,8 @@ Singleton {
     var list = DesktopEntries.applications.values.filter(function(e) { return !e.noDisplay && !e.runInTerminal })
     list.sort(function(a, b) { return a.name.localeCompare(b.name) })
     return list.map(function(e) {
-      return {
-        id: "desk_" + root.slug(e.id),
-        name: e.name,
-        type: "desktop",
-        exec: e.command,
-        icon: e.icon,
-        blurb: e.comment || e.genericName || "",
-        scale: 1.5,
-        colors: ["surface", "#101010"]
-      }
-    })
+      return Library.entry(e, "desk_" + root.slug(e.id))
+    }).filter(function(a) { return !!a })
   }
 
   readonly property var desktopIndex: {
@@ -444,8 +474,8 @@ Singleton {
     Sfx.play(app.type === "builtin" || (app.type === "media" && !app.file) ? "select" : "open")
     if (app.type === "builtin" && app.screen === "assistant") { Assistant.show(); return }
     if (app.type === "builtin") { show(app.screen, app); return }
+    if (isRunning(app.id) && !app.file) { resume(app.id); return }
     if (app.type === "media" && !app.file) { show("media", { app: app, folder: app.folder }); return }
-    if (isRunning(app.id)) { resume(app.id); return }
     launch(app)
   }
 
@@ -461,10 +491,17 @@ Singleton {
   }
 
   function launch(app) {
+    if (launching) return
     var spec = Object.assign({}, app)
     delete spec.colors
+    if (app.type === "media") {
+      var ids = mpvIds.filter(function(id) { return id !== app.id })
+      if (app.player !== "cliamp") ids.push(app.id)
+      mpvIds = ids
+    }
     launching = app.id
     launchTimeout.restart()
+    earlyCheck.restart()
     var proc = runner.createObject(root, { appId: app.id, command: [appTool, "run", JSON.stringify(spec)] })
     proc.running = true
   }
@@ -484,6 +521,30 @@ Singleton {
           proc.destroy()
         })
       }
+    }
+  }
+
+  // A desktop singleton can quietly hand off to another session. Give
+  // child windows a chance to map, then avoid a 45-second empty splash.
+  Timer {
+    id: earlyCheck
+    interval: 3500
+    onTriggered: {
+      if (root.launching && !startupProbe.running) {
+        startupProbe.appId = root.launching
+        startupProbe.command = [root.appTool, "alive", root.launching]
+        startupProbe.running = true
+      }
+    }
+  }
+  Process {
+    id: startupProbe
+    property string appId
+    onExited: function(code) {
+      if (code !== 1 || appId !== root.launching || root.isRunning(appId)) return
+      root.launching = ""
+      launchTimeout.stop()
+      root.toast(root.appFor(appId).name + " exited. Check the desktop for an open copy.", "warn")
     }
   }
 
@@ -523,7 +584,7 @@ Singleton {
 
   function resume(id) {
     if (!isRunning(id)) return
-    if (lastApp && lastApp !== id) background(lastApp)
+    if (lastApp && lastApp !== id && !homeShown) background(lastApp)
     // A field that was already focused gets focus back; that isn't a reason
     // to pop the keyboard up.
     Input.keyboardHiddenAt = Date.now()
@@ -557,6 +618,7 @@ Singleton {
   }
 
   function show(name, args) {
+    guideShown = false
     if (!homeShown) goHome()
     screenArgs = args || {}
     screen = name
@@ -565,6 +627,7 @@ Singleton {
   function back() {
     if (ambient || launching || screen !== "home" || (lastApp && isRunning(lastApp))) Sfx.play("back")
     if (ambient) { ambient = false; return }
+    if (guideShown) { guideShown = false; return }
     if (launching) { cancelLaunch(); return }
     if (screen !== "home") { screen = "home"; return }
     // Back on Home returns to the app you came from, as a TV does.
@@ -589,21 +652,55 @@ Singleton {
 
   // Remote Home key: inside an app it opens the guide; pressed again (or on
   // Home itself) it goes all the way Home.
+  signal topRequested()
   function homeKey() {
     if (ambient) { ambient = false; return }
+    if (Input.keyboardShown) { Input.hideKeyboard(); return }
+    if (assistantShown) { Assistant.hide(); return }
     if (guideShown) { goHome(); return }
     if (!homeShown && frontApp) { Sfx.play("guide"); guideShown = true; return }
     if (screen !== "home") { screen = "home"; return }
     if (!homeShown) goHome()
+    else topRequested()
   }
 
   function guideKey() {
     if (guideShown) { guideShown = false; return }
-    if (!homeShown && frontApp) guideShown = true
-    else homeKey()
+    if (ambient || launching || tutorialShown || assistantShown || Input.keyboardShown) return
+    Sfx.play("guide")
+    guideShown = true
+  }
+
+  // Session-only timer. Never suspend the PC or close unsaved work.
+  property double sleepAt: 0
+  property int sleepChoice: 0
+  readonly property string timerLabel: sleepAt ? Qt.formatTime(new Date(sleepAt), Qt.locale().timeFormat(Locale.ShortFormat)) : "Off"
+  function setSleep(minutes) {
+    sleepChoice = minutes
+    sleepAt = minutes ? Date.now() + minutes * 60000 : 0
+  }
+  function cycleSleep(step) {
+    var options = [0, 15, 30, 45, 60, 90, 120]
+    setSleep(options[(options.indexOf(sleepChoice) + options.length + step) % options.length])
+  }
+  Timer {
+    running: root.sleepAt > 0
+    interval: 1000
+    repeat: true
+    onTriggered: {
+      if (Date.now() < root.sleepAt) return
+      root.setSleep(0)
+      if (Input.keyboardShown) Input.hideKeyboard()
+      if (root.assistantShown) Assistant.hide()
+      if (root.launching) root.cancelLaunch()
+      for (var id of root.running) root.pauseApp(id)
+      root.goHome(true)
+      root.ambient = true
+    }
   }
 
   function power(action) {
+    if (Quickshell.env("OMARCHY_TV_TEST")) { toast("Power controls disabled during tests"); return }
     var cmds = {
       suspend: ["systemctl", "suspend"],
       reboot: ["omarchy", "system", "reboot"],
@@ -662,40 +759,45 @@ Singleton {
 
   function playersFor(id) {
     var pids = pidsFor(id)
-    return Mpris.players.values.filter(function(p) {
-      var bus = String(p.dbusName || "")
-      for (var i = 0; i < pids.length; i++) if (bus.indexOf(pids[i]) >= 0) return true
-      return id === "videos" || id === "music" ? bus.indexOf("mpv") >= 0 : false
-    })
+    return Mpris.players.values.filter(function(p) { return Library.matchesPlayer(p.dbusName, pids) })
   }
-
+  function localPlayer(id) {
+    return !!id && isRunning(id) && appFor(id).type === "media" && mpvIds.indexOf(id) >= 0
+  }
+  property var mpvIds: []
+  function mpv(id, action) {
+    Quickshell.execDetached([tvRoot + "/bin/omarchy-tv-mpv", id, action])
+  }
   function pauseApp(id) {
+    if (localPlayer(id)) { mpv(id, "pause"); return }
     var ps = playersFor(id)
     for (var i = 0; i < ps.length; i++) if (ps[i].isPlaying && ps[i].canPause) ps[i].pause()
   }
-
   readonly property var nowPlaying: {
-    // Recording a demo: keep whatever the desktop is playing off screen.
     if (Quickshell.env("OMARCHY_TV_DEMO")) return null
-    var ps = Mpris.players.values
-    for (var i = 0; i < ps.length; i++) if (ps[i].isPlaying) return ps[i]
+    for (var id of running) {
+      var ps = playersFor(id)
+      for (var p of ps) if (p.isPlaying) return p
+    }
     return null
   }
-
   function mediaKey(action) {
-    var target = lastApp ? playersFor(lastApp) : []
-    var p = target.length ? target[0] : nowPlaying
+    var id = frontApp || lastApp
+    if (localPlayer(id)) { mpv(id, action); return }
+    var target = id ? playersFor(id) : []
+    var p = target.length ? target[0] : (frontApp ? null : nowPlaying)
     if (!p) return
     if (action === "play-pause" && p.canTogglePlaying) p.togglePlaying()
     else if (action === "next" && p.canGoNext) p.next()
     else if (action === "previous" && p.canGoPrevious) p.previous()
-    else if (action === "stop") p.stop()
+    else if (action === "stop" && p.canControl) p.stop()
+    else if ((action === "forward" || action === "rewind") && p.canSeek) p.seek(action === "forward" ? 10 : -10)
   }
 
   // Play/pause from the mouse: the app's player if it has one, else the key a
   // remote would have sent it.
   function mousePlay() {
-    if (frontApp && playersFor(frontApp).length === 0) {
+    if (frontApp && !localPlayer(frontApp) && playersFor(frontApp).length === 0) {
       Hyprland.dispatch('hl.dsp.send_shortcut({ mods = "", key = "XF86AudioPlay", window = "activewindow" })')
       return
     }

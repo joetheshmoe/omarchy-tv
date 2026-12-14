@@ -138,6 +138,7 @@ FocusScope {
         list.push({ key: "opt", id: "mouseMiddleHold", kind: "choice", label: "Hold middle button", value: optLabel("mouseMiddleHold"), detail: "For 1.5 seconds" })
       }
     } else if (c === "theme") {
+      list.push({ key: "set", id: "brandColors", kind: "toggle", label: "App colors", on: !!Tv.settings.brandColors, detail: "Off uses the system palette for tiles" })
       for (var t = 0; t < themes.length; t++) {
         var on = themes[t] === currentTheme
         list.push({ key: "theme", name: themes[t], label: themes[t], glyph: on ? "󰄬" : "", value: on ? "Current" : "" })

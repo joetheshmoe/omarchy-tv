@@ -147,7 +147,9 @@ Singleton {
       Tv.toast("Mouse mode works inside apps")
       return
     }
-    var on = !(pointerForced || appWantsPointer)
+    // A pointer-friendly app enables the stick automatically. A plain
+    // remote still needs its first Super+M to take over the arrow keys.
+    var on = fromKeys ? !pointerKeys : !(pointerForced || appWantsPointer)
     if (!on && appWantsPointer) {
       // An app that wants the mouse: the toggle flips it back to the remote.
       pointerSuppressed = Tv.frontApp
@@ -177,7 +179,43 @@ Singleton {
   onPointerActiveChanged: if (!pointerActive) setPointerKeys(false)
   Connections {
     target: Tv
-    function onFrontAppChanged() { root.pointerForced = false; root.setPointerKeys(false) }
+    function onFrontAppChanged() {
+      root.pointerForced = false
+      root.pointerSuppressed = ""
+      root.setPointerKeys(false)
+    }
+  }
+
+  // Browser controls are fixed shortcuts, sent only after the guide has
+  // unmapped and the same app has keyboard focus again.
+  property string browserTarget: ""
+  property string browserAction: ""
+  function browserKey(action) {
+    browserTarget = Tv.frontApp
+    browserAction = action
+    Tv.guideShown = false
+    browserTimer.restart()
+  }
+  Timer {
+    id: browserTimer
+    interval: 150
+    onTriggered: {
+      if (!root.stillFor(root.browserTarget)) return
+      var action = root.browserAction
+      if (action === "address") {
+        root.keyboardHiddenAt = Date.now()
+        Hyprland.dispatch('hl.dsp.send_shortcut({ mods = "CTRL", key = "L", window = "activewindow" })')
+        addressKeyboard.restart()
+      } else if (action === "reload")
+        Hyprland.dispatch('hl.dsp.send_shortcut({ mods = "CTRL", key = "R", window = "activewindow" })')
+      else if (action === "back")
+        Hyprland.dispatch('hl.dsp.send_shortcut({ mods = "ALT", key = "Left", window = "activewindow" })')
+    }
+  }
+  Timer {
+    id: addressKeyboard
+    interval: 200
+    onTriggered: if (root.stillFor(root.browserTarget)) root.showKeyboard("app", false)
   }
 
   // ------------------------------------------------------------ a real mouse

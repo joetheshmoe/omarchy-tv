@@ -54,6 +54,19 @@ Singleton {
 
   function alpha(c, a) { return Qt.rgba(c.r, c.g, c.b, a) }
 
+  function blend(a, b, t) {
+    return Qt.rgba(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, 1)
+  }
+  function luminance(c) {
+    function linear(x) { return x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4) }
+    return 0.2126 * linear(c.r) + 0.7152 * linear(c.g) + 0.0722 * linear(c.b)
+  }
+  function ink(c) { return luminance(c) > 0.179 ? "#080808" : "#ffffff" }
+  // Give low-contrast and monochrome themes a clear selection from the sofa.
+  readonly property color highlight: blend(activeBorder, foreground, 0.37)
+  readonly property color secondary: blend(background, foreground, 0.77)
+  readonly property color highlightInk: ink(highlight)
+
   function resolve(value) {
     // Catalog colors may name a theme role instead of a hex value.
     if (value === "accent") return accent
@@ -77,14 +90,14 @@ Singleton {
     for (var i = 0; i < lines.length; i++) {
       var sec = lines[i].match(/^\s*\[([a-z-]+)\]/)
       if (sec) { section = sec[1]; continue }
-      var kv = lines[i].match(/^\s*([a-z-]+)\s*=\s*"?([^"#\n]*[^"\s#])"?/)
-      if (kv) map[section + "." + kv[1]] = kv[2]
+      var kv = lines[i].match(/^\s*([a-z-]+)\s*=\s*(?:"([^"]*)"|([^#\s]+))/)
+      if (kv) map[section + "." + kv[1]] = kv[2] || kv[3]
     }
     function resolve(v) { return map[v] !== undefined ? map[v] : v }
     activeBorder = firstColor(resolve(map["hyprland.active-border"]), accent)
     popupBorder = firstColor(resolve(map["popups.border"] || "hyprland.active-border"), activeBorder)
-    var sf = parseFloat(map["controls.selected-fill-alpha"]); if (isFinite(sf)) selectedFill = sf
-    var ff = parseFloat(map["controls.focus-fill-alpha"]); if (isFinite(ff)) focusFill = ff
+    var sf = parseFloat(map["controls.selected-fill-alpha"]); selectedFill = isFinite(sf) ? sf : 0.18
+    var ff = parseFloat(map["controls.focus-fill-alpha"]); focusFill = isFinite(ff) ? ff : 0.08
   }
 
   function parse(text) {
@@ -106,6 +119,8 @@ Singleton {
     good = pick("green", good)
     warn = pick("yellow", warn)
     light = map["mode"] === "light"
+    if (shellFile.loaded) parseShell(shellFile.text())
+    else parseShell("")
     generation++
   }
 
@@ -125,7 +140,7 @@ Singleton {
     onFileChanged: reload()
     onLoaded: root.parseShell(text())
     // Themes that ship no shell.toml: the borders follow the accent.
-    onLoadFailed: { root.activeBorder = root.accent; root.popupBorder = root.accent }
+    onLoadFailed: root.parseShell("")
   }
 
   Process {

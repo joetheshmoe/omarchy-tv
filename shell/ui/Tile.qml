@@ -13,15 +13,18 @@ Item {
   property bool lifted: false // being moved
   readonly property bool running: Tv.isRunning(app.id)
   readonly property bool launching: Tv.launching === app.id
-  readonly property var colors: (app.colors || ["surface", "#101010"]).map(function(c) { return Theme.resolve(c) })
+  readonly property var colors: (app.colors || ["surface"]).map(function(c) { return Theme.resolve(c) })
   readonly property string iconSource: app.icon ? Quickshell.iconPath(app.icon, true) : ""
 
+  readonly property bool branded: !!Tv.settings.brandColors && !!app.colors?.length && app.colors[0] !== "surface" && !app.icon && app.type !== "builtin"
+  readonly property color ink: branded ? "white" : focused ? Theme.highlightInk : Theme.foreground
+  readonly property color faceColor: focused ? Theme.highlight : Theme.blend(Theme.surface, Theme.background, 0.15)
   signal activated()
   signal hovered()
   signal held()
 
-  width: Theme.px(compact ? 220 : 320)
-  height: Theme.px(compact ? 140 : 180)
+  width: Theme.px(compact ? 220 : 308)
+  height: Theme.px(compact ? 140 : 162)
   z: focused ? 2 : 1
 
   MouseTarget {
@@ -34,10 +37,10 @@ Item {
   Item {
     id: card
     anchors.fill: parent
-    scale: tile.lifted ? 1.16 : tile.focused ? 1.1 : 1.0
+    scale: tile.lifted ? 1.10 : tile.focused ? 1.055 : 1.0
     rotation: tile.lifted ? -2 : 0
-    Behavior on rotation { NumberAnimation { duration: 140 } }
-    Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+    Behavior on rotation { NumberAnimation { duration: 115 } }
+    Behavior on scale { NumberAnimation { duration: 115; easing.type: Easing.OutCubic } }
 
     // Focus ring sits outside the card so the art never shifts.
     Rectangle {
@@ -46,7 +49,7 @@ Item {
       radius: Theme.r(20)
       color: "transparent"
       border.width: Theme.px(4)
-      border.color: tile.lifted ? Theme.accent : Theme.activeBorder
+      border.color: tile.lifted ? Theme.accent : Theme.foreground
       opacity: tile.focused || tile.lifted ? 1 : 0
       Behavior on opacity { NumberAnimation { duration: 120 } }
     }
@@ -58,17 +61,27 @@ Item {
       clip: true
       gradient: Gradient {
         orientation: Gradient.Vertical
-        GradientStop { position: 0; color: tile.colors[0] }
-        GradientStop { position: 1; color: tile.colors[1] || tile.colors[0] }
+        GradientStop { position: 0; color: tile.branded ? tile.colors[0] : Theme.blend(tile.faceColor, Theme.foreground, 0.055) }
+        GradientStop { position: 1; color: tile.branded ? (tile.colors[1] || tile.colors[0]) : tile.faceColor }
       }
 
+      border.color: Theme.alpha(Theme.foreground, 0.16)
+      border.width: 1
+
+      Glyph {
+        visible: Tv.pinned(tile.app.id)
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.margins: Theme.px(14)
+        text: "󰓎"; size: 23; color: tile.ink
+      }
       Glyph {
         visible: !tile.iconSource
         anchors.centerIn: parent
         anchors.verticalCenterOffset: -Theme.px(tile.compact ? 14 : 18)
         text: tile.app.glyph || "󰀻"
-        size: tile.compact ? 56 : 76
-        color: "white"
+        size: tile.compact ? 56 : 68
+        color: tile.ink
       }
 
       Image {
@@ -76,7 +89,7 @@ Item {
         anchors.centerIn: parent
         anchors.verticalCenterOffset: -Theme.px(tile.compact ? 14 : 18)
         source: tile.iconSource
-        width: Theme.px(tile.compact ? 64 : 84)
+        width: Theme.px(tile.compact ? 64 : 72)
         height: width
         sourceSize.width: width
         sourceSize.height: width
@@ -92,9 +105,9 @@ Item {
         anchors.margins: Theme.px(14)
         horizontalAlignment: Text.AlignHCenter
         text: tile.app.name || ""
-        size: tile.compact ? 21 : 25
+        size: tile.compact ? 21 : 24
         strong: true
-        color: "white"
+        color: tile.ink
       }
 
       // Running: a dot. Launching: the dot breathes.
@@ -106,6 +119,7 @@ Item {
         width: Theme.px(14)
         height: width
         radius: width / 2
+        border.width: 1; border.color: tile.ink
         color: tile.launching ? Theme.warn : Theme.good
         SequentialAnimation on opacity {
           running: tile.launching

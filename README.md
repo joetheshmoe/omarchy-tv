@@ -7,7 +7,7 @@ full-screen, couch-first media station for streaming, music, games, your Omarchy
 your AI agent, all driven by a remote, a gamepad or your voice. When you want the desktop
 back, it's one button away.
 
-![Omarchy TV demo](docs/demo.gif)
+![Original Omarchy TV demo](docs/demo.gif)
 
 <sub>**▶ Watch it with sound:** [docs/demo.mp4](docs/demo.mp4) (60 fps, original soundtrack)</sub>
 
@@ -26,6 +26,22 @@ back, it's one button away.
 - **Boots like a console.** Optionally open straight into the TV at login and when the PC
   wakes from sleep.
 
+## Try it from the couch
+
+- Press **Up** from the first row for **Search**, **Guide** and **Power**. Press a number
+  from **1–9** to jump to the matching row. Each row remembers its horizontal position.
+- Press **Menu** or **F10** on a tile to pin it to Favorites. Hold the left mouse
+  button for the same menu. Start typing on Home to search both TV and desktop apps.
+  **/** opens a D-pad keyboard with live results. Choose **Show** to navigate them.
+- Open **Play › Echo** and repeat the arrows with the D-pad. Pass the remote after a miss.
+  Opening the guide pauses a round. Press OK to watch the pattern again.
+- **Super+G** toggles the guide. Inside an app, the remote's **Home** button opens it too.
+  Pick an audio output, set a sleep timer or control playback. The timer pauses supported
+  TV players and dims the screen after 15, 30, 45, 60, 90 or 120 minutes. The PC stays on.
+  To cancel, set the timer to Off. Players without a matching TV process ID may keep playing.
+- **Settings › Theme › App colors** switches between your Omarchy palette and brand colors.
+  Video wallpapers use a still from Omarchy's lock screen poster cache.
+
 ## Install
 
 As an Omarchy extension (a shell plugin, with a TV button on your bar):
@@ -42,7 +58,16 @@ git clone https://github.com/joetheshmoe/omarchy-tv && cd omarchy-tv
 ./install.sh --bind     # also Super+Alt+T
 ```
 
-Then:
+To try a second checkout while keeping your existing launcher, use a separate prefix.
+Quit any running TV session first. Both launchers use the same settings, app profiles
+and session name. Keep the checkout in place because the launcher links to it.
+
+```sh
+./install.sh --prefix "$HOME/.local/opt/omarchy-tv-preview"
+"$HOME/.local/opt/omarchy-tv-preview/bin/omarchy-tv"
+```
+
+The normal install accepts these commands
 
 ```
 omarchy-tv              # start (or bring back) the TV
@@ -59,6 +84,9 @@ omarchy plugin remove joetheshmoe.tv   # if installed as an extension
 ./install.sh --remove                  # if installed from a checkout (launcher, PATH link, Super+Alt+T)
 ```
 
+For a preview install, delete just the launcher link and desktop entry under the
+chosen prefix. The plain `--remove` option targets the normal install.
+
 Your settings, added apps and web-app logins stay in `~/.config/omarchy-tv` and
 `~/.local/share/omarchy-tv`. Delete those folders (and `~/.cache/omarchy-tv`) to remove every
 trace.
@@ -66,7 +94,9 @@ trace.
 ### Requirements
 
 Omarchy TV requires Omarchy Control (`omarchy pkg add omarchy-control`; `install.sh` installs
-it for you). Web apps need Chromium or Chrome, local media needs mpv, and voice needs
+it for you). Use jq 1.7 or later for the app launcher. The wallpaper watcher uses
+`inotifywait` from inotify-tools. Web apps need a Chromium-based browser, local media
+needs mpv, and voice needs
 Superwhisper. The first launch walks you through it all.
 
 For now the TV runs as a nested Hyprland session, full screen on your desktop. The same
@@ -74,19 +104,33 @@ config is written to drive a dedicated TV login session later.
 
 ## What you get
 
-**Home**: a hero for the focused app, then rows: *Open now*, *Watch*, *Listen*, *Play*,
+**Home**: a hero for the focused app, then rows including *Open now*, *Favorites*, *Watch*, *Listen*, *Play*,
 *Apps*, *System*. It uses your current Omarchy theme and wallpaper and recolors live when
 you switch themes, including from TV Settings.
 
 **Apps out of the box** (each row hides apps that aren't installed):
 YouTube (the leanback `youtube.com/tv` app, made for D-pads), Netflix (picks Chrome for
-Widevine), Twitch, YouTube Music, Spotify, Jellyfin and Kodi in TV mode, Steam Big
-Picture, Omarchy's **Game Vibes**, local **Videos** and **Music** through mpv, a browser,
+Widevine), Twitch, YouTube Music, Spotify, Pluto TV, Radio Garden, Jellyfin and Kodi in TV mode,
+Steam Big Picture, [Moonlight](https://github.com/moonlight-stream/moonlight-qt),
+RetroArch, Echo, Omarchy's **Game Vibes**, local **Videos** and **Music** through mpv, a browser,
 and every desktop app under *All apps*.
 
 **Guide**: press Home inside an app to get a drawer over it with *Back to app*, *Home*,
 *Switch to* (other open apps), *Close*, *Force quit*, volume and power. Press Home again
 to go all the way Home.
+
+**PC apps.** All apps recognizes Omarchy web shortcuts and opens them in TV browser
+profiles. A regular browser gets an address action in the guide. Pointer-oriented web
+apps get page navigation and stick control. For a plain remote choose *Move pointer
+with arrows* in the guide. Close any existing desktop instance of Steam or Spotify
+first. Other single-instance desktop apps can also forward a launch to an open window.
+
+**Local playback.** Select a file in Videos or Music and press **Menu** to play from
+there or shuffle the folder. Queues use [mpv](https://mpv.io/manual/stable/) and
+include up to 250 files or 20,000 path characters from one folder. Use the guide to seek
+10 seconds in either direction, cycle subtitles or audio tracks, or skip to the next item.
+Back saves a position in the TV's own watch-later directory. Existing desktop mpv
+positions stay separate. A single music file can still use cliamp.
 
 **First run**: a short tutorial covers the remote, the guide, the keyboard, mouse and voice,
 and making Home yours. It ends by offering to open the TV at login and after sleep.
@@ -102,7 +146,10 @@ screensaver, Omarchy theme, pause-on-Home, hidden apps.
 | Arrows, OK (Enter) | move, open | the app's own |
 | Back (Esc, Backspace, XF86Back) | back; on Home, return to the last app | the app's own |
 | Home (XF86HomePage, tap Super) | top of Home | open the Guide; press again for Home |
-| Menu | options for the focused app | the app's own |
+| Menu / F10 | options for the focused app or file | app controls (Menu cycles subtitles in mpv) |
+| Super+G | toggle guide | toggle guide |
+| 1–9 / Page Up / Page Down | jump to a row / previous row / next row | the app's own |
+| / or letters | search apps from Home | the app's own |
 | Volume keys | volume, with an on-screen display | same |
 | Super+Q / XF86Close | | close the app |
 | Super+Shift+Q | | force quit |
@@ -238,8 +285,10 @@ Each app runs in its own systemd scope, `omarchy-tv-app-<id>-<n>.scope`, in
 - Shell: one Quickshell process. While an app is in front none of its surfaces are
   mapped. Screens other than Home are created when opened and freed when you leave.
   The clock wakes once a minute, the wallpaper is decoded once at screen size, and there
-  are no shader effects. Measured: about 1 ms of CPU per second idle on Home, and the
-  same with an app in front.
+  are no shader effects. Disabling interface sounds avoids creating audio players.
+- The app launcher parses the catalog entry once, preserving argument boundaries.
+  The benchmark below measures dispatch through a mock systemd command and excludes
+  application startup, network access and first-frame rendering.
 - Shell crashes restart within a second (`omarchy-tv-shell`). Global keys go
   compositor → shell as Hyprland global shortcuts, so no process is spawned per key
   press.
@@ -340,6 +389,31 @@ PIPER=/path/to/piper PIPER_VOICE=/path/to/voice.onnx tools/demo.sh
 
 ## Testing without seeing it
 
+Run the offscreen suite from the checkout on Omarchy with Qt Test, Quickshell,
+Python, Lua and mpv installed. It uses disposable settings and does not need a
+running compositor. The UI tests send Qt key events through the real screens in a
+software-rendered window. They cover [D-pad navigation and Back](https://developer.android.com/training/tv/get-started/navigation),
+search, focus, playlists, timers, themes and Echo.
+
+```sh
+tests/ui.sh
+TV_WIDTH=1280 TV_ZOOM=1.4 TV_SAFE=0.08 tests/ui.sh
+TV_WIDTH=3840 TV_ZOOM=0.9 tests/ui.sh
+python3 tests/test_apps.py
+OMARCHY_TV_ROOT="$PWD" OMARCHY_TV_HEADLESS=1 lua tests/compositor.lua
+```
+
+To compare launch times, set `TV_BASELINE` to an executable copy of a prior
+`bin/omarchy-tv-app` when running the Python suite. The catalog tests check arguments
+at a mock systemd boundary. They use fake installed commands and controller devices.
+The mpv tests use a real player with null audio and video outputs. The Lua test checks
+bindings with a simulated Hyprland API. Check physical inputs, app focus, GPU playback,
+service logins and DRM in a real session.
+
+For a full hidden integration run on a desktop with working Hyprland sockets, use
+the commands below. The test session copies the TV settings and app list and uses
+temporary web profiles. System changes and other apps can still affect your desktop.
+
 ```
 OMARCHY_TV_TEST=1 omarchy-tv test     # hidden session, 1080p headless output
 OMARCHY_TV_TEST=1 omarchy-tv key Down Right Return
@@ -355,6 +429,8 @@ headless output, so screenshots and key injection work while your screen stays a
 ```
 bin/omarchy-tv          session: start/stop/status/test/shot/key, desktop passthrough
 bin/omarchy-tv-app      app containers: run/close/kill/fg/bg/list
+bin/omarchy-tv-mpv      send playback commands to a TV player's IPC socket
+bin/omarchy-tv-wallpaper resolve the current image or video poster
 bin/omarchy-tv-shell    runs the Quickshell UI and restarts it if it crashes
 bin/omarchy-tv-wake     which devices can wake the computer, and turning that on
 hypr/mouse.lua          wheel, right click and button gestures
@@ -376,5 +452,5 @@ config/                 mpv remote bindings, example apps.json
 - A real TV login session (greetd/UWSM entry) instead of nested. The Hyprland config is
   already written for it.
 - HDMI-CEC: map `cec-client` output to keys, or call the IPC above.
-- DRM services need Google Chrome (`omarchy install browser chrome`). Chromium has no
-  Widevine.
+- DRM playback depends on the service, region and browser's Widevine support.
+  The launcher prefers Google Chrome for the Netflix tile.

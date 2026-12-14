@@ -1,0 +1,18 @@
+#!/bin/bash
+# Resolve the symlink before testing the extension. Reuse the poster Omarchy
+# normally makes for the lock screen, so even 4K loops cost one still image.
+set -eu
+path=$(realpath -e -- "$1") || exit 0
+[[ -f $path ]] || exit 0
+case ${path,,} in
+  *.mp4|*.m4v|*.mov|*.webm|*.mkv|*.avi)
+    poster="${OMARCHY_PATH:-/usr/share/omarchy}/shell/plugins/lock/poster.sh"
+    if [[ -f $poster ]]; then
+      bash "$poster" "$path"
+    elif command -v ffmpegthumbnailer >/dev/null; then
+      file="${OMARCHY_TV_STATE:?}/wallpaper.jpg"
+      timeout 5 ffmpegthumbnailer -i "$path" -o "$file" -s 1920 -q 8 >/dev/null
+      echo "$file"
+    fi ;;
+  *) printf '%s\n' "$path" ;;
+esac

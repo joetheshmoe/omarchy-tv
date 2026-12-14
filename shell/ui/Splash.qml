@@ -8,9 +8,10 @@ Rectangle {
   property var app: ({})
   readonly property var colors: (app.colors || ["surface", "#101010"]).map(function(c) { return Theme.resolve(c) })
 
+  readonly property bool brand: Tv.settings.brandColors && !!app.colors
   gradient: Gradient {
-    GradientStop { position: 0; color: splash.colors[0] }
-    GradientStop { position: 1; color: splash.colors[1] || splash.colors[0] }
+    GradientStop { position: 0; color: splash.brand ? splash.colors[0] : Theme.surface }
+    GradientStop { position: 1; color: splash.brand ? (splash.colors[1] || splash.colors[0]) : Theme.background }
   }
 
   Column {
@@ -20,7 +21,7 @@ Rectangle {
       anchors.horizontalCenter: parent.horizontalCenter
       text: splash.app.glyph || "󰀻"
       size: 180
-      color: "white"
+      color: splash.brand ? "white" : Theme.foreground
       SequentialAnimation on opacity {
         running: splash.visible
         loops: Animation.Infinite
@@ -33,13 +34,13 @@ Rectangle {
       text: "Opening " + (splash.app.name || "") + "…"
       size: 40
       strong: true
-      color: "white"
+      color: splash.brand ? "white" : Theme.foreground
     }
     Label {
       anchors.horizontalCenter: parent.horizontalCenter
       text: "Back to cancel"
       size: 22
-      color: "white"
+      color: splash.brand ? "white" : Theme.foreground
       opacity: 0.7
     }
   }

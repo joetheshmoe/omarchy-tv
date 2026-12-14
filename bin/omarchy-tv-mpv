@@ -1,0 +1,42 @@
+#!/usr/bin/env python3
+"""Send one fixed JSON IPC command only to the requested TV player."""
+import json
+import os
+import re
+import socket
+import sys
+
+COMMANDS = {
+    "pause": ["set", "pause", "yes"],
+    "play-pause": ["cycle", "pause"],
+    "next": ["playlist-next", "weak"],
+    "previous": ["playlist-prev", "weak"],
+    "stop": ["quit-watch-later"],
+    "forward": ["seek", 10, "relative"],
+    "rewind": ["seek", -10, "relative"],
+    "audio": ["osd-msg", "cycle", "audio"],
+    "sub": ["osd-msg", "cycle", "sub"],
+}
+
+
+def main(app, action):
+    if not re.fullmatch("[a-z0-9_]+", app) or action not in COMMANDS:
+        return 2
+    path = os.path.join(os.environ["OMARCHY_TV_STATE"], "apps", app + ".sock")
+    with socket.socket(socket.AF_UNIX) as stream:
+        stream.settimeout(0.75)
+        stream.connect(path)
+        stream.sendall(json.dumps({"command": COMMANDS[action], "request_id": 1}).encode() + b"\n")
+        with stream.makefile("rb") as replies:
+            for line in replies:
+                result = json.loads(line)
+                if result.get("request_id") == 1:
+                    return 0 if result.get("error") == "success" else 1
+    return 1
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(*sys.argv[1:]))
+    except (OSError, ValueError) as error:
+        sys.exit(str(error))

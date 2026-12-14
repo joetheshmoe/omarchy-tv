@@ -37,7 +37,7 @@ ShellRoot {
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.layer: WlrLayer.Top
     WlrLayershell.namespace: "omarchy-tv-home"
-    WlrLayershell.keyboardFocus: (Input.keyboardShown || Tv.assistantShown) ? WlrKeyboardFocus.None : WlrKeyboardFocus.Exclusive
+    WlrLayershell.keyboardFocus: (Input.keyboardShown || Tv.assistantShown || Tv.guideShown) ? WlrKeyboardFocus.None : WlrKeyboardFocus.Exclusive
 
     Backdrop { anchors.fill: parent; dim: Tv.screen === "home" ? 0.74 : 0.88 }
 
@@ -62,7 +62,7 @@ ShellRoot {
       HomeScreen {
         id: homeScreen
         anchors.fill: parent
-        live: homeWindow.visible && Tv.screen === "home"
+        live: homeWindow.visible && Tv.screen === "home" && !Tv.ambient
         visible: Tv.screen === "home"
         focus: Tv.screen === "home"
       }
@@ -78,6 +78,7 @@ ShellRoot {
           case "power": return powerScreen
           case "allapps": return allAppsScreen
           case "media": return mediaScreen
+          case "echo": return echoScreen
           case "omarchymenu": return omarchyMenuScreen
           case "addapp": return addAppScreen
           }
@@ -91,6 +92,7 @@ ShellRoot {
     Component { id: powerScreen; PowerScreen {} }
     Component { id: allAppsScreen; AllAppsScreen {} }
     Component { id: mediaScreen; MediaScreen {} }
+    Component { id: echoScreen; EchoScreen {} }
     Component { id: omarchyMenuScreen; OmarchyMenuScreen {} }
     Component { id: addAppScreen; AddAppScreen {} }
 
@@ -290,10 +292,16 @@ ShellRoot {
     }
   }
 
-  // ------------------------------------------------------------------ Mouse mode
+  // Show the mode change briefly, then leave fullscreen video unobstructed.
+  Timer { id: pointerHint; interval: 2600 }
+  Connections {
+    target: Input
+    function onPointerActiveChanged() { if (Input.pointerActive) pointerHint.restart() }
+    function onPointerKeysChanged() { if (Input.pointerKeys) pointerHint.restart() }
+  }
   PanelWindow {
     screen: shell.tvScreen
-    visible: Input.pointerActive
+    visible: Input.pointerActive && pointerHint.running
     color: "transparent"
     anchors { bottom: true; right: true }
     margins { bottom: Theme.px(40); right: Theme.px(40) }
@@ -467,7 +475,8 @@ ShellRoot {
   IpcHandler {
     target: "tv"
     function home(): void { Tv.homeKey() }
-    function back(): void { Tv.back() }
+    function back(): void { if (Tv.guideShown) Tv.guideShown = false; else Tv.back() }
+    function guide(): void { Tv.guideKey() }
     function open(id: string): void { Tv.open(Tv.appFor(id)) }
     function close(id: string): void { Tv.closeApp(id || Tv.frontApp, false) }
     function screen(name: string): void { Tv.show(name) }

@@ -27,6 +27,7 @@ log="$state/apps.log"
 # A hidden test session's apps are named and sliced apart from the real
 # session's, so stopping one never touches the other's apps.
 if [[ -n ${OMARCHY_TV_TEST:-} ]]; then
+  data="$state/test-data"
   prefix=omarchy-tvtest-app slice=omarchy-tv-test.slice
 else
   prefix=omarchy-tv-app slice=omarchy-tv.slice
@@ -94,49 +95,59 @@ first_present() {
 # ---------------------------------------------------------------------------
 run_app() {
   local json=$1
-  local id type name
-  id=$(jq -r '.id // empty' <<<"$json")
-  type=$(jq -r '.type // "native"' <<<"$json")
-  name=$(jq -r '.name // .id' <<<"$json")
+  # One parse per launch. NUL delimiters preserve spaces, quotes and even
+  # newlines in filenames and argv. jq's // operator would turn false into
+  # true for kiosk, so test explicitly for false.
+  local -a fields
+  mapfile -d '' -t fields < <(jq --raw-output0 '
+    (.env // {} | to_entries | map("\(.key)=\(.value)")) as $envs |
+    (.exec // [] | if type == "string" then [.] else . end) as $args |
+    .id, (.type // "native"), (.name // .id), (.url // ""), (.browser // ""),
+    (.drm == true), (.profile // .id), (.userAgent // ""), (.scale // ""),
+    (.kiosk != false), (.fontSize // ""), (.route // ""), (.file // ""),
+    (.player // "mpv"), (.memoryHigh // ""), ($envs | length), ($args | length),
+    $envs[], $args[], (.queue // [])[], "end"' <<<"$json")
+  (( ${#fields[@]} >= 18 )) && [[ ${fields[-1]} == end ]] || fail "Invalid app entry"
+  local id=${fields[0]} type=${fields[1]} name=${fields[2]} url=${fields[3]} browser=${fields[4]}
+  local drm=${fields[5]} profile=${fields[6]} ua=${fields[7]} scale=${fields[8]} kiosk=${fields[9]}
+  local size=${fields[10]} route=${fields[11]} file=${fields[12]} player=${fields[13]} mem=${fields[14]}
+  local ne=${fields[15]} na=${fields[16]}
+  local -a envs=("${fields[@]:17:ne}") cmd=("${fields[@]:17+ne:na}")
+  local -a queue=("${fields[@]:17+ne+na:${#fields[@]}-18-ne-na}")
   [[ $id =~ ^[a-z0-9_]+$ ]] || fail "Bad app id '$id'"
 
-  if [[ -n $(units_for "$id") ]]; then
+  local units
+  units=$(units_for "$id")
+  if [[ -n $units ]]; then
     if [[ $type == media ]]; then
       # A new file replaces whatever the player was playing.
-      for unit in $(units_for "$id"); do systemctl --user stop "$unit" 2>/dev/null; done
+      for unit in $units; do systemctl --user stop "$unit" 2>/dev/null; done
     else
       # Already running: the shell focuses its workspace; nothing to start.
       exit 0
     fi
   fi
 
-  local -a cmd=()
-  local -a envs=()
-
   case $type in
   web | vibes)
-    local url browser profile ua scale
-    url=$(jq -r '.url // empty' <<<"$json")
     if [[ $type == vibes ]]; then
       url=$(omarchy-games-vibes-launch --url 2>/dev/null) || fail "Game Vibes is not available"
     fi
     [[ -n $url ]] || fail "$name has no URL"
 
-    browser=$(jq -r '.browser // empty' <<<"$json")
     if [[ -z $browser ]]; then
-      if [[ $(jq -r '.drm // false' <<<"$json") == true ]]; then
+      if [[ $drm == true ]]; then
         # Netflix, Disney+ and friends need Widevine, which Chrome ships.
-        browser=$(first_present google-chrome-stable google-chrome brave chromium) || true
+        browser=$(first_present google-chrome-stable google-chrome brave brave-origin brave-browser chromium) || true
       else
-        browser=$(first_present chromium google-chrome-stable google-chrome brave helium-browser) || true
+        browser=$(first_present chromium google-chrome-stable google-chrome brave brave-origin brave-browser helium-browser) || true
       fi
     fi
     [[ -n $browser ]] || fail "$name needs Chromium or Chrome (omarchy install browser chromium)"
 
-    profile=$(jq -r '.profile // .id' <<<"$json")
-    ua=$(jq -r '.userAgent // empty' <<<"$json")
-    scale=$(jq -r '.scale // empty' <<<"$json")
-
+    command -v "$browser" >/dev/null || fail "$browser is not installed"
+    [[ $profile =~ ^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$ ]] || fail "Invalid browser profile"
+    [[ $url != -* ]] || fail "Invalid web address"
     cmd=("$browser"
       "--user-data-dir=$data/profiles/$profile"
       --ozone-platform=wayland
@@ -145,7 +156,6 @@ run_app() {
       --ignore-gpu-blocklist --enable-gpu-rasterization --enable-zero-copy
       --no-first-run --no-default-browser-check --noerrdialogs
       --disable-session-crashed-bubble --hide-crash-restore-bubble --disable-infobars
-      --password-store=basic
       --autoplay-policy=no-user-gesture-required
       --disable-pinch --overscroll-history-navigation=0
       # Wayland text-input, so the TV's on-screen keyboard pops up for fields.
@@ -153,17 +163,17 @@ run_app() {
     )
     [[ -n $ua ]] && cmd+=("--user-agent=$ua")
     [[ -n $scale ]] && cmd+=("--force-device-scale-factor=$scale")
-    if [[ $(jq -r '.kiosk // true' <<<"$json") == true ]]; then
+    if [[ $kiosk == true ]]; then
       cmd+=(--kiosk "$url")
     else
-      cmd+=(--start-fullscreen "--app=$url")
+      cmd+=(--start-fullscreen --new-window "$url")
     fi
     ;;
   steam)
     command -v steam >/dev/null || fail "Steam is not installed (omarchy install gaming steam)"
     # Steam allows one instance per user. If the desktop has it open, starting
     # it here would only open Big Picture over there.
-    if pgrep -u "$UID" -x steam >/dev/null && [[ -z $(units_for "$id") ]]; then
+    if pgrep -u "$UID" -x steam >/dev/null; then
       fail "Steam is open on the desktop. Quit it there first."
     fi
     cmd=(steam -gamepadui)
@@ -171,70 +181,58 @@ run_app() {
     ;;
   terminal)
     # A TUI, fullscreen in a couch-sized terminal (cliamp, agents, installers).
-    mapfile -t cmd < <(jq -r '.exec // [] | if type == "string" then [.] else . end | .[]' <<<"$json")
     [[ ${#cmd[@]} -gt 0 ]] || fail "$name has nothing to run"
     command -v foot >/dev/null || fail "$name needs the foot terminal"
     [[ ${cmd[0]} == bash || ${cmd[0]} == sh ]] || command -v "${cmd[0]}" >/dev/null || fail "$name is not installed (${cmd[0]})"
-    local size
-    size=$(jq -r '.fontSize // empty' <<<"$json")
     [[ -n $size ]] && envs+=("OMARCHY_TV_TERM_SIZE=$size")
     cmd=("$root/shim/xdg-terminal-exec" "--app-id=omarchy-tv-$id" "--title=$name" "${cmd[@]}")
     ;;
   menu)
     # A row of Omarchy's own menu (Install, Remove, ...). Its terminals and
     # apps open in the TV through the shims.
-    local route
-    route=$(jq -r '.route // empty' <<<"$json")
     [[ -n $route ]] || fail "No menu route"
     cmd=("$root/bin/omarchy-tv-menu" run "$route")
     ;;
   media)
-    local file
-    file=$(jq -r '.file // empty' <<<"$json")
     [[ -n $file ]] || fail "Nothing to play"
-    if [[ $(jq -r '.player // "mpv"' <<<"$json") == cliamp && $file =~ \.(mp3|flac|ogg|opus|m4a|wav|aac|alac|wma)$ ]] && command -v cliamp >/dev/null; then
+    if [[ $player == cliamp && ${file,,} =~ \.(mp3|flac|ogg|opus|m4a|wav|aac|alac|wma)$ ]] && command -v cliamp >/dev/null; then
       cmd=("$root/shim/xdg-terminal-exec" "--app-id=omarchy-tv-$id" "--title=$name" cliamp "$file")
     else
-    command -v mpv >/dev/null || fail "mpv is not installed"
-    cmd=(mpv --fs --force-window=immediate --keep-open=no --idle=no
-      --hwdec=auto-safe --vo=gpu-next
-      --save-position-on-quit
-      --input-conf="$root/config/mpv-input.conf"
-      --script-opts=osc-scalefullscreen=2.2,osc-layout=bottombar,osc-hidetimeout=1500
-      --osd-font-size=58 --sub-font-size=60
-      --title="$name"
-      -- "$file")
+      command -v mpv >/dev/null || fail "mpv is not installed"
+      cmd=(mpv --fs --force-window=immediate --keep-open=no --idle=no
+        --hwdec=auto-safe --vo=gpu-next
+        --save-position-on-quit --watch-later-dir="$data/watch-later"
+        --input-ipc-server="$state/apps/$id.sock"
+        --input-conf="$root/config/mpv-input.conf"
+        --script-opts=osc-scalefullscreen=2.2,osc-layout=bottombar,osc-hidetimeout=1500
+        --osd-font-size=58 --sub-font-size=60
+        --title='${media-title}')
+      (( ${#queue[@]} )) && cmd+=(--playlist-start=0)
+      cmd+=(-- "$file" "${queue[@]}")
     fi
     ;;
   native | desktop)
-    mapfile -t cmd < <(jq -r '.exec // [] | if type == "string" then [.] else . end | .[]' <<<"$json")
+    if [[ ${cmd[0]:-} == spotify ]] && pgrep -u "$UID" -x spotify >/dev/null; then
+      fail "Spotify is open on the desktop. Quit it there or open the web player."
+    fi
     [[ ${#cmd[@]} -gt 0 ]] || fail "$name has nothing to run"
-    if [[ ${#cmd[@]} -eq 1 && ${cmd[0]} == *" "* ]]; then
+    if [[ $type == native && ${#cmd[@]} -eq 1 && ${cmd[0]} == *" "* ]]; then
       cmd=(bash -c "${cmd[0]}")
     fi
     command -v "${cmd[0]}" >/dev/null || fail "$name is not installed (${cmd[0]})"
-    local s
-    s=$(jq -r '.scale // empty' <<<"$json")
-    if [[ -n $s ]]; then
+    if [[ -n $scale ]]; then
       # Desktop toolkits, made readable from the couch.
-      envs+=("QT_SCALE_FACTOR=$s" "GDK_DPI_SCALE=$s" "ELECTRON_FORCE_DEVICE_SCALE_FACTOR=$s")
+      envs+=("QT_SCALE_FACTOR=$scale" "GDK_DPI_SCALE=$scale" "ELECTRON_FORCE_DEVICE_SCALE_FACTOR=$scale")
     fi
     ;;
   *) fail "Unknown app type '$type'" ;;
   esac
 
-  # Per-app environment from the catalog.
-  while IFS= read -r kv; do
-    [[ -n $kv ]] && envs+=("$kv")
-  done < <(jq -r '.env // {} | to_entries[] | "\(.key)=\(.value)"' <<<"$json")
-
   local -a props=(-p CPUWeight=100 -p IOWeight=100)
-  local mem
-  mem=$(jq -r '.memoryHigh // empty' <<<"$json")
   [[ -n $mem ]] && props+=(-p "MemoryHigh=$mem")
 
-  local unit="$prefix-$id-$(date +%s%N | tail -c 7)"
-  echo "$(date +%T) run $id: ${cmd[*]}" >>"$log"
+  local unit="$prefix-$id-$BASHPID$RANDOM"
+  printf '%(%T)T run %s (%s)\n' -1 "$id" "$type" >>"$log"
 
   # --scope keeps the caller's environment (this session's WAYLAND_DISPLAY),
   # which a service unit would not.
@@ -328,6 +326,7 @@ set_fg() {
 cmd=${1:-}
 shift || true
 case $cmd in
+alive) [[ ${1:-} =~ ^[a-z0-9_]+$ && -n $(units_for "$1") ]] ;;
 run) run_app "${1:?JSON required}" ;;
 close) close_app "${1:?app id required}" ;;
 kill) kill_app "${1:?app id required}" ;;

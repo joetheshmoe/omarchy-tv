@@ -18,15 +18,55 @@ FocusScope {
   function reset() { folder = rootFolder; list.currentIndex = 0; list.forceActiveFocus() }
   onRootFolderChanged: folder = rootFolder
 
+  property bool options: false
+  function showOptions() {
+    if (list.currentIndex < 0 || files.get(list.currentIndex, "fileIsDir")) return
+    options = true
+    actions.currentIndex = 0
+    actions.forceActiveFocus()
+  }
+  function dismiss() { options = false; list.forceActiveFocus() }
+
+  // Keep a launch well below Linux's per-argument limit, even with UTF-8
+  // paths. Queue only regular media entries in this directory.
+  function playlist(start, shuffle) {
+    var paths = [], chars = 0
+    for (var i = shuffle ? 0 : start; i < files.count; i++) {
+      if (files.get(i, "fileIsDir")) continue
+      var path = files.get(i, "filePath")
+      if (paths.length >= 250 || chars + path.length > 20000) break
+      chars += path.length
+      paths.push(path)
+    }
+    if (shuffle) {
+      for (var j = paths.length - 1; j > 0; j--) {
+        var k = Math.floor(Math.random() * (j + 1))
+        var tmp = paths[k]; paths[k] = paths[j]; paths[j] = tmp
+      }
+    }
+    return paths
+  }
+
+  function play(mode) {
+    var index = list.currentIndex
+    if (index < 0 || files.get(index, "fileIsDir")) return
+    var paths = mode === "single" ? [files.get(index, "filePath")] : playlist(index, mode === "shuffle")
+    if (!paths.length) return
+    var file = paths.shift()
+    var cli = mode === "single" && Tv.settings.musicPlayer === "cliamp" && Tv.present.cliamp &&
+              /\.(mp3|flac|ogg|opus|m4a|wav|aac|alac|wma)$/i.test(file)
+    Tv.openWith(media.app, { file: file, queue: paths, player: cli ? "cliamp" : "mpv" })
+  }
   function choose() {
+    if (list.currentIndex < 0) return
     var path = files.get(list.currentIndex, "filePath")
     if (files.get(list.currentIndex, "fileIsDir")) { media.folder = path; list.currentIndex = 0 }
-    else Tv.launch(Object.assign({}, media.app, { file: path, name: files.get(list.currentIndex, "fileName"), player: Tv.settings.musicPlayer || "mpv" }))
+    else play("single")
   }
 
   FolderListModel {
     id: files
-    folder: "file://" + media.folder
+    folder: "file://" + media.folder.split("/").map(encodeURIComponent).join("/")
     showDirsFirst: true
     showHidden: false
     showDotAndDotDot: false
@@ -39,6 +79,7 @@ FocusScope {
     anchors.left: parent.left
     anchors.right: parent.right
     anchors.top: parent.top
+    hint: "Menu for queue or shuffle   ·   Back"
     title: media.app.name || "Media"
     glyph: media.app.glyph || "󰎁"
   }
@@ -49,7 +90,7 @@ FocusScope {
     anchors.left: parent.left
     text: media.folder.replace(Tv.home, "~")
     size: 24
-    color: Theme.muted
+    color: Theme.secondary
   }
 
   ListView {
@@ -80,6 +121,7 @@ FocusScope {
       width: list.width
       MouseTarget {
         onHovered: list.currentIndex = parent.index
+        onPressAndHold: { list.currentIndex = parent.index; media.showOptions() }
         onPicked: { list.currentIndex = parent.index; media.choose() }
       }
       height: Theme.px(78)
@@ -115,6 +157,9 @@ FocusScope {
       if (Nav.isSelect(e) && list.currentIndex >= 0) {
         media.choose()
         e.accepted = true
+      } else if (Nav.isMenu(e)) {
+        media.showOptions()
+        e.accepted = true
       } else if (Nav.isBack(e)) {
         if (media.folder !== media.rootFolder) {
           media.folder = media.folder.replace(/\/[^\/]+\/?$/, "") || media.rootFolder
@@ -131,5 +176,28 @@ FocusScope {
     text: "Nothing to play in " + media.folder.replace(Tv.home, "~")
     size: 32
     color: Theme.dim
+  }
+
+  Rectangle {
+    anchors.fill: parent
+    anchors.margins: -Theme.px(200)
+    visible: media.options
+    color: Theme.alpha(Theme.backgroundDark, 0.92)
+    MouseTarget { onPicked: media.dismiss() }
+    MenuList {
+      id: actions
+      anchors.centerIn: parent
+      width: Math.min(media.width, Theme.px(820))
+      height: Theme.px(290)
+      items: [
+        { key: "single", label: "Play this file", glyph: "󰐊" },
+        { key: "queue", label: "Play from here", glyph: "󰐌", detail: "Continue through this folder in mpv" },
+        { key: "shuffle", label: "Shuffle folder", glyph: "󰒝", detail: "Mix up to 250 files in mpv" }
+      ]
+      onActivated: function(item) { media.dismiss(); media.play(item.key) }
+      Keys.onPressed: function(e) {
+        if (Nav.isBack(e) || Nav.isMenu(e)) { media.dismiss(); e.accepted = true }
+      }
+    }
   }
 }

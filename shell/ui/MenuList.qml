@@ -43,7 +43,7 @@ FocusScope {
     anchors.fill: parent
     focus: true
     clip: true
-    model: menu.items
+    model: menu.items.length
     interactive: false
     spacing: Theme.px(8)
     highlightMoveDuration: 140
@@ -67,7 +67,7 @@ FocusScope {
 
     delegate: Item {
       id: rowItem
-      required property var modelData
+      readonly property var modelData: menu.items[index] || ({})
       required property int index
       readonly property bool header: modelData.kind === "header"
       readonly property bool current: ListView.isCurrentItem && menu.activeFocus

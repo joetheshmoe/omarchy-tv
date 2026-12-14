@@ -25,7 +25,7 @@ FocusScope {
   }
 
   function pickInstalled(a) {
-    draft = { type: "desktop", name: a.name, exec: a.exec, icon: a.icon, blurb: a.blurb, scale: 1.5, colors: ["surface", "#101010"], fromDesktop: a.id }
+    draft = Object.assign({}, a, { fromDesktop: a.id })
     asks = []
     next()
   }

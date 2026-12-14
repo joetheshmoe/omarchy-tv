@@ -80,9 +80,13 @@ FocusScope {
 
   function point(r, c) { physical = false; row = r; col = c; if (!kb.activeFocus) kb.forceActiveFocus() }
   function move(dr, dc) {
+    var next = row + dr
+    if (next < 0 || next >= keys.length) return
+    var target = dr ? Math.round(col * (keys[next].length - 1) / Math.max(1, keys[row].length - 1)) : col + dc
+    if (target < 0 || target >= keys[next].length) return
     Sfx.play("move")
-    row = Math.max(0, Math.min(keys.length - 1, row + dr))
-    col = Math.max(0, Math.min(keys[row].length - 1, dr !== 0 ? Math.round(col * (keys[row].length - 1) / Math.max(1, keys[row - dr] ? keys[row - dr].length - 1 : 1)) : col + dc))
+    row = next
+    col = target
   }
 
   Keys.onPressed: function(e) {
@@ -90,7 +94,7 @@ FocusScope {
     else if (e.key === Qt.Key_Right) { physical = false; move(0, 1); e.accepted = true }
     else if (e.key === Qt.Key_Up) { physical = false; move(-1, 0); e.accepted = true }
     else if (e.key === Qt.Key_Down) { physical = false; move(1, 0); e.accepted = true }
-    else if ((e.key === Qt.Key_Return || e.key === Qt.Key_Enter) && physical) { (e.modifiers & Qt.ShiftModifier) ? submitted(text) : accepted(text); e.accepted = true }
+    else if ((e.key === Qt.Key_Return || e.key === Qt.Key_Enter) && physical) { actions && (e.modifiers & Qt.ShiftModifier) ? submitted(text) : accepted(text); e.accepted = true }
     else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter || e.key === Qt.Key_Select) { press(keys[row][col]); e.accepted = true }
     else if (e.key === Qt.Key_Backspace) { if (text.length) erase(); else cancelled(); e.accepted = true }
     else if (e.key === Qt.Key_Escape || e.key === Qt.Key_Back) { cancelled(); e.accepted = true }
@@ -134,7 +138,7 @@ FocusScope {
         required property var modelData
         required property int index
         readonly property int units: modelData.reduce(function(s, k) { return s + (k.w || 1) }, 0)
-        readonly property real unit: (grid.width - spacing * (modelData.length - 1)) / units
+        readonly property real unit: (grid.width - spacing * (units - 1)) / units
         // Shift / Space / Send rows are slimmer than the letters, so the
         // letters stay the biggest targets.
         readonly property bool special: modelData.some(function(k) { return k.k !== "char" })

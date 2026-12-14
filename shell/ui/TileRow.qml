@@ -7,6 +7,7 @@ import "Nav.js" as Nav
 FocusScope {
   id: row
 
+  property int number: 0
   property var model: []
   property string title: ""
   property bool current: false
@@ -22,16 +23,35 @@ FocusScope {
 
   function point(i) { list.currentIndex = i; pointed() }
 
-  height: Theme.px(58) + Theme.px(180) + Theme.px(40)
+  height: Theme.px(254)
 
   Label {
     id: heading
     x: Theme.px(40)
     text: row.lifted ? "⇅  " + row.title : row.title
-    size: 30
+    size: 28
     strong: true
     color: row.lifted ? Theme.accent : row.current ? Theme.foreground : Theme.dim
     opacity: row.current ? 1 : 0.75
+  }
+
+  Label {
+    anchors.left: heading.right
+    anchors.leftMargin: Theme.px(16)
+    anchors.verticalCenter: heading.verticalCenter
+    text: (row.current ? (list.currentIndex + 1) + " / " : "") + row.model.length
+    color: Theme.secondary
+    opacity: 0.85
+    size: 20
+  }
+  Label {
+    anchors.right: parent.right
+    anchors.rightMargin: Theme.px(40)
+    anchors.verticalCenter: heading.verticalCenter
+    text: "CH " + String(row.number).padStart(2, "0")
+    size: 20
+    font.letterSpacing: Theme.px(2)
+    color: Theme.secondary
   }
 
   ListView {
@@ -40,9 +60,9 @@ FocusScope {
     anchors.topMargin: Theme.px(18)
     anchors.left: parent.left
     anchors.right: parent.right
-    height: Theme.px(180) + Theme.px(30)
+    height: Theme.px(190)
     orientation: ListView.Horizontal
-    spacing: Theme.px(34)
+    spacing: Theme.px(28)
     focus: true
     clip: false
     model: row.model
@@ -52,16 +72,17 @@ FocusScope {
     keyNavigationEnabled: true
     reuseItems: true
     cacheBuffer: Theme.px(400)
-    highlightMoveDuration: 160
+    highlightMoveDuration: 115
     highlightRangeMode: Input.mouseDriving ? ListView.NoHighlightRange : ListView.ApplyRange
     preferredHighlightBegin: Theme.px(40)
-    preferredHighlightEnd: width - Theme.px(360)
+    preferredHighlightEnd: width - Theme.px(60)
+    rightMargin: Theme.px(40)
     leftMargin: Theme.px(40)
 
     delegate: Tile {
       required property var modelData
       required property int index
-      y: Theme.px(10)
+      y: Theme.px(7)
       app: modelData
       focused: row.current && ListView.isCurrentItem
       lifted: row.liftedId === modelData.id

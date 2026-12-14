@@ -55,17 +55,17 @@ BTN_SELECT, BTN_START, BTN_MODE, BTN_THUMBL, BTN_THUMBR = 0x13A, 0x13B, 0x13C, 0
 BTN_DPAD_UP, BTN_DPAD_DOWN, BTN_DPAD_LEFT, BTN_DPAD_RIGHT = 0x220, 0x221, 0x222, 0x223
 BTN_GAMEPAD = BTN_SOUTH
 
-KEY_ESC, KEY_ENTER, KEY_SPACE = 1, 28, 57
+KEY_ESC, KEY_ENTER, KEY_PLAYPAUSE = 1, 28, 164
 KEY_UP, KEY_PAGEUP, KEY_LEFT, KEY_RIGHT, KEY_DOWN, KEY_PAGEDOWN = 103, 104, 105, 106, 108, 109
 KEY_VOLUMEDOWN, KEY_VOLUMEUP, KEY_COMPOSE, KEY_BACK, KEY_HOMEPAGE = 114, 115, 127, 158, 172
 # F20-F23 are free on every keyboard; the TV compositor binds them:
 KEY_POINTER, KEY_KEYBOARD, KEY_TALK, KEY_ASSIST = 190, 191, 192, 193
-OUT_KEYS = [KEY_ESC, KEY_ENTER, KEY_SPACE, KEY_UP, KEY_PAGEUP, KEY_LEFT, KEY_RIGHT, KEY_DOWN,
+OUT_KEYS = [KEY_ESC, KEY_ENTER, KEY_PLAYPAUSE, KEY_UP, KEY_PAGEUP, KEY_LEFT, KEY_RIGHT, KEY_DOWN,
             KEY_PAGEDOWN, KEY_VOLUMEDOWN, KEY_VOLUMEUP, KEY_COMPOSE, KEY_BACK, KEY_HOMEPAGE,
             KEY_POINTER, KEY_KEYBOARD, KEY_TALK, KEY_ASSIST]
 
 BUTTONS = {
-    BTN_SOUTH: KEY_ENTER, BTN_EAST: KEY_ESC, BTN_NORTH: KEY_COMPOSE, BTN_WEST: KEY_SPACE,
+    BTN_SOUTH: KEY_ENTER, BTN_EAST: KEY_ESC, BTN_NORTH: KEY_COMPOSE, BTN_WEST: KEY_PLAYPAUSE,
     BTN_START: KEY_COMPOSE, BTN_SELECT: KEY_POINTER, BTN_MODE: KEY_HOMEPAGE,
     BTN_THUMBL: KEY_KEYBOARD, BTN_THUMBR: KEY_TALK,
     BTN_TL: KEY_PAGEUP, BTN_TR: KEY_PAGEDOWN, BTN_TL2: KEY_VOLUMEDOWN, BTN_TR2: KEY_VOLUMEUP,
@@ -181,6 +181,7 @@ class Bridge:
         self.held = {}
         self.last_press = {}
         self.long = {}  # key -> (down time, long sent)
+        self.pointer_down = set()
         self.mode = "remote"
         self.mode_checked = 0.0
         self.last_scan = 0.0
@@ -257,19 +258,36 @@ class Bridge:
             os.close(pad.fd)
         except OSError:
             pass
+        self.release_all()
+
+    def release_all(self):
         for key in list(self.held):
             self.release(key)
+        for button in self.pointer_down:
+            self.pointer.send((EV_KEY, button, 0))
+        self.pointer_down.clear()
+        self.long.clear()
+        for pad in self.pads.values():
+            pad.stick = {ABS_X: 0, ABS_Y: 0}
+            pad.trigger.clear()
+            pad.raw.clear()
+        self.frac = [0.0, 0.0]
 
     # -- mode --------------------------------------------------------------------
     def current_mode(self):
         now = time.monotonic()
-        if now - self.mode_checked > 0.3:
+        if now - self.mode_checked > 0.035:
             self.mode_checked = now
             try:
                 with open(MODE_FILE) as f:
-                    self.mode = f.read().strip() or "remote"
+                    mode = f.read().strip()
             except OSError:
-                self.mode = "remote"
+                mode = "remote"
+            if mode and mode != self.mode:
+                # A release after a focus change goes to a different mapping.
+                # End held arrows, long presses and drags before switching.
+                self.release_all()
+                self.mode = mode
         return self.mode
 
     # -- keys --------------------------------------------------------------------
@@ -297,7 +315,14 @@ class Bridge:
         if mode == "gamepad" and out not in ALWAYS:
             return
         if mode == "pointer" and code in POINTER_BUTTONS:
-            self.pointer.send((EV_KEY, POINTER_BUTTONS[code], 1 if down else 0))
+            button = POINTER_BUTTONS[code]
+            if down:
+                self.pointer_down.add(button)
+            elif button in self.pointer_down:
+                self.pointer_down.remove(button)
+            else:
+                return
+            self.pointer.send((EV_KEY, button, 1 if down else 0))
             return
         # Back and Guide: a tap does one thing, holding does another.
         if out in (KEY_ESC, KEY_HOMEPAGE):
@@ -317,7 +342,7 @@ class Bridge:
             self.button(neg, value < 0)
             self.button(pos, value > 0)
             return
-        if code not in pad.axes:
+        if mode == "gamepad" or code not in pad.axes:
             return
         n = pad.norm(code, value)
         if code in (ABS_X, ABS_Y, ABS_RX, ABS_RY):
@@ -364,6 +389,7 @@ class Bridge:
         return False
 
     def tick(self):
+        self.current_mode()
         now = time.monotonic()
         dt = min(0.05, now - self.last_tick)
         self.last_tick = now
@@ -415,7 +441,7 @@ class Bridge:
         while True:
             if HIS and not os.path.exists(SOCKET):
                 return
-            busy = self.held or self.long or self.pointer_active()
+            busy = self.held or self.long or self.pointer_down or self.pointer_active()
             timeout = 1 / 60 if busy else 2.0
             fds = [p.fd for p in self.pads.values()]
             if self.ctl is not None:
