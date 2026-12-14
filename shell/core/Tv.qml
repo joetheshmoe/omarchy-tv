@@ -32,6 +32,7 @@ Singleton {
   property var settings: ({
     favorites: [],
     brandColors: false,
+    liveWallpaper: true,
     zoom: 1.0,
     safe: 0.04,
     pauseOnHome: true,
@@ -43,7 +44,7 @@ Singleton {
     startOnLogin: false,
     startOnWake: false,
     tutorialDone: false,
-    sounds: "soft",
+    sounds: "felt",
     soundVolume: 0.6,
     mouse: true,            // hover, click, wheel and right click on TV screens
     mouseHover: true,
@@ -79,6 +80,7 @@ Singleton {
 
   function setSetting(key, value) {
     var next = Object.assign({}, settings)
+    if (key === "sounds" && value === "off" && next.sounds !== "off") next.lastSoundPack = next.sounds
     next[key] = value
     settings = next
     settingsFile.setText(JSON.stringify(settings, null, 2) + "\n")

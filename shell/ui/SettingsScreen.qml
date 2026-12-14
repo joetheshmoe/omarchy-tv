@@ -80,7 +80,7 @@ FocusScope {
       list.push({ key: "mute", kind: "toggle", label: "Mute", on: Tv.muted })
       list.push({ kind: "header", label: "Interface sounds" })
       list.push({ key: "sfxpack", kind: "choice", label: "Sound pack", value: Sfx.enabled ? Sfx.packLabel(Sfx.pack) : "Off",
-                  detail: "Your own: ~/.config/omarchy-tv/sounds/<name>/move.wav, select.wav, …" })
+                  detail: "Felt · Soft · Retro · Glass · Off" })
       list.push({ key: "sfxvol", kind: "slider", label: "Interface volume", step: 0.1, level: Sfx.volume, enabled: Sfx.enabled, detail: Math.round(Sfx.volume * 100) + "%" })
       list.push({ kind: "header", label: "Play sound on" })
       var sinks = Tv.sinks
@@ -138,6 +138,8 @@ FocusScope {
         list.push({ key: "opt", id: "mouseMiddleHold", kind: "choice", label: "Hold middle button", value: optLabel("mouseMiddleHold"), detail: "For 1.5 seconds" })
       }
     } else if (c === "theme") {
+      list.push({ key: "set", id: "liveWallpaper", kind: "toggle", label: "Live wallpaper", on: Tv.settings.liveWallpaper !== false,
+                  detail: "Play video backgrounds silently on Home" })
       list.push({ key: "set", id: "brandColors", kind: "toggle", label: "App colors", on: !!Tv.settings.brandColors, detail: "Off uses the system palette for tiles" })
       for (var t = 0; t < themes.length; t++) {
         var on = themes[t] === currentTheme

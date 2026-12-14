@@ -295,6 +295,15 @@
       "blurb": "Open your console library in fullscreen"
     },
     {
+      "id": "orbit",
+      "name": "Orbit",
+      "row": "play",
+      "type": "builtin",
+      "screen": "orbit",
+      "glyph": "󰓅",
+      "blurb": "Catch the dot as the target shrinks · Pass the remote to beat the high score"
+    },
+    {
       "id": "echo",
       "name": "Echo",
       "row": "play",

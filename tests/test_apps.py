@@ -1,5 +1,7 @@
 """Use real launcher logic, replacing the systemd boundary with an argv recorder."""
+import array
 import json
+import wave
 import os
 from pathlib import Path
 import runpy
@@ -81,6 +83,33 @@ mv "$CAP.tmp" "$CAP" """)
                     self.assertEqual(argv[-len(app["exec"]):], app["exec"])
                 else:
                     self.assertEqual(argv, app["exec"])
+
+    def test_felt(self):
+        effects = list((ROOT / "sounds/felt").glob("*.wav"))
+        self.assertEqual({f.name for f in effects}, {f.name for f in (ROOT / "sounds/soft").glob("*.wav")})
+        for path in effects:
+            with self.subTest(effect=path.name), wave.open(str(path)) as wav:
+                self.assertEqual((wav.getnchannels(), wav.getframerate(), wav.getsampwidth()), (1, 44100, 2))
+                self.assertLess(wav.getnframes(), 0.21 * 44100)
+                samples = array.array("h", wav.readframes(wav.getnframes()))
+                self.assertTrue(0.02 < max(map(abs, samples)) / 32768 < 0.22)
+                self.assertEqual((samples[0], samples[-1]), (0, 0))
+
+    def test_cue_launch(self):
+        # Stop at the compositor boundary. All session files stay in the fixture.
+        self.env.pop("OMARCHY_TV_TEST")
+        self.env.update(XDG_RUNTIME_DIR=str(self.lab / "run"), HYPRLAND_INSTANCE_SIGNATURE="fixture")
+        self.stub("hyprctl", "exit 37")
+        cfg = self.lab / ".config/omarchy-tv/settings.json"
+        cfg.parent.mkdir(parents=True)
+        cfg.write_text('{"sounds":"off","favorites":["orbit"],"soundVolume":0.3}')
+        args = [ROOT / "bin/omarchy-tv", "--cues"]
+        p = subprocess.run(args, env=self.env, capture_output=True, timeout=4)
+        self.assertEqual(p.returncode, 37, p.stderr)
+        self.assertEqual(json.loads(cfg.read_text()), dict(sounds="felt", favorites=["orbit"], soundVolume=0.3))
+        cfg.write_text("{broken")
+        self.assertNotEqual(subprocess.run(args, env=self.env, capture_output=True, timeout=4).returncode, 0)
+        self.assertEqual(cfg.read_text(), "{broken")
 
     def test_browser(self):
         self.assertNotIn("--kiosk", self.launch(APPS["browser"]))

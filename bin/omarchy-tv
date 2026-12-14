@@ -3,6 +3,7 @@
 # omarchy-tv: start, stop and inspect the Omarchy TV (10-foot) session.
 #
 #   omarchy-tv [start]      Open the TV session, fullscreen on the desktop
+#   omarchy-tv --cues       Choose quiet Felt sounds and start the TV
 #   omarchy-tv stop         Close every TV app, then the session
 #   omarchy-tv status       Show whether it is running, and its apps
 #   omarchy-tv controller   Show current input mode and controller connection log
@@ -231,7 +232,25 @@ UNIT
   esac
 }
 
+# Explicit opt-in for a setup that previously saved Off. Leave the other
+# settings and any symlink to a managed configuration intact.
+enable_cues() (
+  local dir="$HOME/.config/omarchy-tv" path tmp
+  [[ -z ${OMARCHY_TV_TEST:-} ]] || return 1
+  mkdir -p "$dir"
+  path=$(realpath -m "$dir/settings.json")
+  tmp=$(mktemp "$path.XXXXXX")
+  trap 'rm -f "$tmp"' EXIT
+  if [[ -f $path ]]; then
+    jq -e 'if type == "object" then .sounds = "felt" else error("Invalid TV settings") end' "$path" >"$tmp"
+  else
+    printf '%s\n' '{"sounds":"felt"}' >"$tmp"
+  fi
+  mv "$tmp" "$path"
+)
+
 case $mode in
+--cues) require_control; enable_cues; start_session 0 ;;
 wake) exec "$root/bin/omarchy-tv-wake" "$@" ;;
 autostart) autostart "${1:-status}" ;;
 start) require_control; start_session 0 ;;

@@ -40,6 +40,8 @@ FocusScope {
                 detail: Tv.sleepAt ? "Dim at " + Tv.timerLabel + " · PC stays on" : "Pause and dim · PC stays on" })
     list.push({ key: "volume", kind: "slider", label: "Volume", glyph: Tv.muted ? "󰖁" : "󰕾", level: Tv.volume, detail: Tv.muted ? "Muted" : Math.round(Tv.volume * 100) + "%" })
     list.push({ key: "mute", kind: "toggle", label: "Mute", glyph: "󰖁", on: Tv.muted })
+    list.push({ key: "sounds", kind: "toggle", label: "Interface sounds", glyph: "󰎇", on: Sfx.enabled,
+                detail: Sfx.enabled ? Sfx.packLabel(Sfx.pack) + " · " + Math.round(Sfx.volume * 100) + "%" : "Off" })
     if (Tv.sinks.length > 1) list.push({ key: "sink", kind: "choice", label: "Audio output", value: " ", detail: Tv.sink ? Tv.sink.description || Tv.sink.name : "Default" })
     var others = Tv.running.filter(function(id) { return id !== guide.appId })
     if (others.length) list.push({ kind: "header", label: "Switch to" })
@@ -139,6 +141,7 @@ FocusScope {
         else if (item.key === "close") Tv.closeApp(guide.appId, false)
         else if (item.key === "kill") Tv.closeApp(guide.appId, true)
         else if (item.key === "mute") Tv.toggleMute()
+        else if (item.key === "sounds") Sfx.toggle()
         else if (item.key === "power") Tv.show("power")
         else if (item.key === "keyboard") { Tv.guideShown = false; Input.showKeyboard("app", Input.imeActive && Input.imePurpose === 8) }
         else if (item.key === "pointer") {

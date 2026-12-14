@@ -22,3 +22,5 @@ AddAppScreen 1.0 AddAppScreen.qml
 Tutorial 1.0 Tutorial.qml
 MouseTarget 1.0 MouseTarget.qml
 EchoScreen 1.0 EchoScreen.qml
+OrbitScreen 1.0 OrbitScreen.qml
+WallpaperScreen 1.0 WallpaperScreen.qml

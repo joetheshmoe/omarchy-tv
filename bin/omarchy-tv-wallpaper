@@ -1,11 +1,12 @@
 #!/bin/bash
-# Resolve the symlink before testing the extension. Reuse the poster Omarchy
-# normally makes for the lock screen, so even 4K loops cost one still image.
+# Resolve the symlink before testing the extension. Print the video first
+# so playback can begin while a fallback poster is still being prepared.
 set -eu
 path=$(realpath -e -- "$1") || exit 0
 [[ -f $path ]] || exit 0
 case ${path,,} in
   *.mp4|*.m4v|*.mov|*.webm|*.mkv|*.avi)
+    printf 'video\t%s\n' "$path"
     poster="${OMARCHY_PATH:-/usr/share/omarchy}/shell/plugins/lock/poster.sh"
     if [[ -f $poster ]]; then
       bash "$poster" "$path"

@@ -14,11 +14,12 @@ FocusScope {
   signal search()
   property int selected: 0
   readonly property var actions: [
-    ["", "Search"], ["󰒓", "Guide"], ["󰐥", "Power"]
+    ["", "Search"], ["󰒓", "Guide"], ["󰸉", "Wallpaper"], ["󰐥", "Power"]
   ]
   function choose(i) {
     if (i === 0) search()
     else if (i === 1) Tv.guideKey()
+    else if (i === 2) Tv.show("wallpaper")
     else Tv.show("power")
   }
   Keys.onPressed: function(e) {
@@ -59,6 +60,7 @@ FocusScope {
     return wifi && wifi.connected ? "󰖩" : "󰖪"
   }
 
+  readonly property bool compact: width < Theme.px(1310)
   Row {
     id: brand
     anchors.left: parent.left
@@ -72,7 +74,7 @@ FocusScope {
     }
     Label {
       anchors.verticalCenter: parent.verticalCenter
-      text: "Omarchy TV"
+      text: bar.compact ? "TV" : "Omarchy TV"
       size: 30
       strong: true
     }
@@ -81,7 +83,7 @@ FocusScope {
   Row {
     id: shortcuts
     anchors.left: brand.right
-    anchors.leftMargin: Theme.px(44)
+    anchors.leftMargin: Theme.px(bar.compact ? 22 : 44)
     anchors.verticalCenter: parent.verticalCenter
     spacing: Theme.px(10)
     Repeater {
@@ -91,7 +93,7 @@ FocusScope {
         required property var modelData
         readonly property bool current: bar.activeFocus && bar.selected === index
         height: Theme.px(58)
-        width: button.implicitWidth + Theme.px(34)
+        width: button.implicitWidth + Theme.px(bar.compact ? 22 : 34)
         radius: Theme.r(14)
         color: current ? Theme.highlight : Theme.alpha(Theme.surface, 0.82)
         border.color: current ? Theme.highlight : Theme.alpha(Theme.foreground, 0.16)

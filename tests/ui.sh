@@ -31,6 +31,8 @@ export OMARCHY_TV_THEME_GEN="$lab/generation"
 touch "$OMARCHY_TV_THEME_GEN"
 cp -r shell/{core,ui} "$lab/"
 cp tests/Ui.qml "$lab/shell.qml"
-timeout -k 1 35 qs -p "$lab" >"$lab/log" 2>&1 || { tail -25 "$lab/log"; exit 1; }
+timeout -k 1 55 qs -p "$lab" >"$lab/log" 2>&1 || { tail -25 "$lab/log"; exit 1; }
+if [[ -n ${TV_SHOTS:-} ]]; then cp "$lab/log" "$TV_SHOTS/run.log"; fi
 grep -E 'PASS|FAIL|@shell.qml|WARN scene|ERROR scene|caused by' "$lab/log" | head -30 || true
+jq -e '.sounds == "off" and .lastSoundPack == "felt"' "$XDG_CONFIG_HOME/omarchy-tv/settings.json" >/dev/null
 grep -q 'PASS' "$lab/log" && ! grep -Eq 'WARN scene|ERROR scene|FAIL' "$lab/log"

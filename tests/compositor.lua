@@ -6,7 +6,12 @@ local function noop() end
 local function dispatch(arg) return arg end
 local function handle() return {set_enabled = noop} end
 hl = {
-  monitor = noop, config = noop, curve = noop, animation = noop,
+  monitor = noop, config = function(config)
+    if config.misc then
+      assert(config.misc.layers_hog_keyboard_focus == nil, "deprecated misc key")
+      assert(config.layers.layers_hog_keyboard_focus == true)
+    end
+  end, curve = noop, animation = noop,
   window_rule = noop, layer_rule = noop, dispatch = noop,
   dsp = setmetatable({ window = {fullscreen = dispatch, move = dispatch} },
                      {__index = function() return dispatch end}),

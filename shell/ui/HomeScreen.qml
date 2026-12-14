@@ -117,6 +117,7 @@ FocusScope {
     if (e.key === Qt.Key_Home) resetTop()
     else if (e.key === Qt.Key_PageUp) jump(Math.max(0, rows.currentIndex - 1))
     else if (e.key === Qt.Key_PageDown) jump(Math.min(rowModel.length - 1, rows.currentIndex + 1))
+    else if (e.key === Qt.Key_0) Tv.show("wallpaper")
     else if (e.key === Qt.Key_Search || e.key === Qt.Key_Slash) search("")
     else if (e.text && /^[a-z]$/i.test(e.text)) search(e.text)
     else if (e.key >= Qt.Key_1 && e.key <= Qt.Key_9) jump(e.key - Qt.Key_1)
@@ -143,7 +144,14 @@ FocusScope {
     readonly property var app: home.focusedApp
     readonly property bool small: height < Theme.px(260)
 
+    onAppChanged: if (home.live && app) settle.restart()
+    NumberAnimation {
+      id: settle
+      target: titleShift; property: "x"
+      from: Theme.px(15); to: 0; duration: 145; easing.type: Easing.OutCubic
+    }
     Column {
+      transform: Translate { id: titleShift }
       width: parent.width
       anchors.verticalCenter: parent.verticalCenter
       spacing: Theme.px(hero.small ? 4 : 9)

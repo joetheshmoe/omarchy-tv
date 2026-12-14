@@ -21,18 +21,22 @@ back, it's one button away.
   stick-driven mouse turns on for apps that need one.
 - **Unmistakably Omarchy.** Your theme, font and wallpaper, live. Omarchy's install menu,
   Omarchy Control and Game Vibes are all built in.
-- **Sounds like one too.** Snappy interface sounds in three packs (Soft, Retro, Glass), or
+- **Sounds like one too.** Four interface sound packs (Felt, Soft, Retro, Glass), or
   bring your own. Silence them any time.
 - **Boots like a console.** Optionally open straight into the TV at login and when the PC
   wakes from sleep.
 
 ## Try it from the couch
 
-- Press **Up** from the first row for **Search**, **Guide** and **Power**. Press a number
+- Press **Up** from the first row for **Search**, **Guide**, **Wallpaper** and **Power**. Press a number
   from **1–9** to jump to the matching row. Each row remembers its horizontal position.
 - Press **Menu** or **F10** on a tile to pin it to Favorites. Hold the left mouse
   button for the same menu. Start typing on Home to search both TV and desktop apps.
   **/** opens a D-pad keyboard with live results. Choose **Show** to navigate them.
+- Select **Wallpaper** or press **0** to hide the tiles. OK toggles a clock and Back
+  restores the previous Home selection. The normal screensaver timeout still applies.
+- Try **Play › Orbit**. Press OK or Cross to start, then tap it as the dot enters the
+  thick part of the ring. The target shrinks every three hits. Pass the pad after a miss.
 - Open **Play › Echo** and repeat the arrows with the D-pad. Pass the remote after a miss.
   Opening the guide pauses a round. Press OK to watch the pattern again.
 - **Super+G** toggles the guide. Inside an app, the remote's **Home** button opens it too.
@@ -40,7 +44,8 @@ back, it's one button away.
   TV players and dims the screen after 15, 30, 45, 60, 90 or 120 minutes. The PC stays on.
   To cancel, set the timer to Off. Players without a matching TV process ID may keep playing.
 - **Settings › Theme › App colors** switches between your Omarchy palette and brand colors.
-  Video wallpapers use a still from Omarchy's lock screen poster cache.
+  **Live wallpaper** in the same menu plays your Omarchy video silently on Home.
+  Turn it off to use the still image from Omarchy's lock screen cache.
 
 ## Install
 
@@ -71,6 +76,7 @@ The normal install accepts these commands
 
 ```
 omarchy-tv              # start (or bring back) the TV
+omarchy-tv --cues       # select Felt once and start with your existing interface volume
 omarchy-tv stop         # close every TV app, then the TV
 ```
 
@@ -292,8 +298,10 @@ Each app runs in its own systemd scope, `omarchy-tv-app-<id>-<n>.scope`, in
   underneath.
 - Shell: one Quickshell process. While an app is in front none of its surfaces are
   mapped. Screens other than Home are created when opened and freed when you leave.
-  The clock wakes once a minute, the wallpaper is decoded once at screen size, and there
-  are no shader effects. Disabling interface sounds avoids creating audio players.
+  The clock wakes once a minute. Photos load once at screen size. Video backgrounds
+  use one Qt Multimedia player with no audio output. Opening the guide pauses playback.
+  Longer menu visits release the decoder after 3.5 seconds. Launching an app or entering
+  the screensaver releases it immediately. Turning off interface sounds frees their players.
 - The app launcher parses the catalog entry once, preserving argument boundaries.
   The benchmark below measures dispatch through a mock systemd command and excludes
   application startup, network access and first-frame rendering.
@@ -314,11 +322,12 @@ own shell. Your Hyprland `input.lua` (keyboard layout) is reused. Nothing under
 ## Interface sounds
 
 Moving, OK, Back, opening and closing apps, the guide, typing and notifications each have a
-short sound. *Settings › Sound › Sound pack* picks **Soft** (default), **Retro** (8-bit),
-**Glass**, or **Off**, and *Interface volume* sets how loud they are. Changing either plays a
-preview.
+short sound. The new **Felt** default uses muted mallet taps. Existing choices, including
+Off, are respected. **Guide › Interface sounds** toggles cues without muting media.
+**Settings › Sound** offers Felt, Soft, Retro, Glass, custom packs and Off. Change
+*Interface volume* to preview the level. Rapid navigation and typing are rate limited.
 
-All three packs are synthesized by `tools/make-sounds.py`, so there are no samples or
+All four packs are synthesized by `tools/make-sounds.py`, so there are no samples or
 licences involved. For your own pack, make `~/.config/omarchy-tv/sounds/<name>/` with any of
 `move.wav select.wav back.wav open.wav close.wav toggle.wav guide.wav type.wav error.wav
 notify.wav`. It appears in the list, and any sound you leave out falls back to Soft.
@@ -401,12 +410,14 @@ Run the offscreen suite from the checkout on Omarchy with Qt Test, Quickshell,
 Python, Lua and mpv installed. It uses disposable settings and does not need a
 running compositor. The UI tests send Qt key events through the real screens in a
 software-rendered window. They cover [D-pad navigation and Back](https://developer.android.com/training/tv/get-started/navigation),
-search, focus, playlists, timers, themes and Echo.
+search, focus, playlists, timers, themes, wallpaper, sound settings, Orbit and Echo.
 
 ```sh
 tests/ui.sh
 TV_WIDTH=1280 TV_ZOOM=1.4 TV_SAFE=0.08 tests/ui.sh
 TV_WIDTH=3840 TV_ZOOM=0.9 tests/ui.sh
+# With a 12-second Omarchy video wallpaper, verify decoded frames across a loop.
+OMARCHY_TV_BACKGROUND="$HOME/.local/state/omarchy/current/background" TV_EXPECT_MOVIE=1 TV_CHECK_LOOP=1 tests/ui.sh
 python3 tests/test_apps.py
 python3 tests/test_remote.py
 OMARCHY_TV_ROOT="$PWD" OMARCHY_TV_HEADLESS=1 lua tests/compositor.lua

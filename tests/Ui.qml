@@ -15,7 +15,7 @@ ShellRoot {
     visible: true
     Binding { target: Theme; property: "screenHeight"; value: win.height }
     Binding { target: Theme; property: "zoom"; value: Tv.settings.zoom }
-    Backdrop { anchors.fill: parent; dim: Tv.screen === "home" ? 0.74 : 0.88 }
+    Backdrop { id: backdrop; anchors.fill: parent; dim: Tv.screen === "home" ? 0.74 : 0.88 }
     FocusScope {
       id: body
       x: Math.round(parent.width * (Tv.settings.safe + 0.03))
@@ -30,9 +30,11 @@ ShellRoot {
         active: Tv.screen !== "home"
         focus: active
         sourceComponent: pages[Tv.screen] || null
-        readonly property var pages: ({ echo: echoPage, allapps: search, media: media, addapp: add, power: power, settings: settings, omarchymenu: install })
+        readonly property var pages: ({ wallpaper: wallpaperPage, orbit: orbitPage, echo: echoPage, allapps: search, media: media, addapp: add, power: power, settings: settings, omarchymenu: install })
         onLoaded: { item.focus = true; if (item.reset) item.reset() }
       }
+      Component { id: wallpaperPage; WallpaperScreen {} }
+      Component { id: orbitPage; OrbitScreen {} }
       Component { id: echoPage; EchoScreen {} }
       Component { id: search; AllAppsScreen {} }
       Component { id: media; MediaScreen {} }
@@ -54,6 +56,11 @@ ShellRoot {
     Guide { id: guide; anchors.fill: parent; visible: Tv.guideShown }
     TestCase { id: tc; when: false }
     property int count: 0
+    property int videoFrames: 0
+    Connections {
+      target: backdrop.videoSink
+      function onVideoFrameChanged() { win.videoFrames++ }
+    }
     function check(ok, message) {
       if (!ok) throw new Error(message + " (focus " + win.activeFocusItem + ")")
       count++
@@ -91,7 +98,43 @@ ShellRoot {
       check(!Library.matchesPlayer("org.mpris.MediaPlayer2.chromium.instance2312", ["231"]), "reject partial PID")
       check(!Library.matchesPlayer("org.mpris.MediaPlayer2.mpv", ["231"]), "reject desktop mpv")
       check(String(Theme.highlightInk) === Theme.ink(Theme.highlight), "focused contrast")
+      var live = Quickshell.env("TV_EXPECT_MOVIE") === "1"
+      if (live) {
+        for (var n = 0; n < 100 && !backdrop.playing; n++) tc.wait(25)
+        check(backdrop.playing, "live video started " + backdrop.clipPath + " failed " + backdrop.failedClip)
+        var first = videoFrames
+        tc.wait(420)
+        check(videoFrames > first + 2, "multiple decoded video frames")
+      }
+      if (live) tc.wait(900)
       snap("home")
+      press(Qt.Key_0); tc.wait(180)
+      check(Tv.screen === "wallpaper" && !screen.item.clock, "clean wallpaper view")
+      press(Qt.Key_Return); tc.wait(240)
+      check(screen.item.clock, "clock overlay")
+      snap("wall")
+      if (live) {
+        tc.wait(420)
+        check(videoFrames > first + 5, "video frames delivered to fullscreen view")
+        check(backdrop.playing, "playing in wallpaper view")
+        if (Quickshell.env("TV_CHECK_LOOP") === "1") {
+          tc.wait(12100)
+          var prior = videoFrames
+          tc.wait(400)
+          check(videoFrames > prior + 2, "video loops beyond 12 seconds")
+        }
+      }
+      press(Qt.Key_Escape); tc.wait(100)
+      check(Tv.screen === "home", "return from wallpaper")
+      if (live) {
+        Tv.setSetting("liveWallpaper", false); tc.wait(80)
+        check(!backdrop.loaded && !!backdrop.imagePath, "static poster fallback")
+        Tv.setSetting("liveWallpaper", true); tc.wait(450)
+        check(backdrop.playing, "live playback restored")
+        Tv.launching = "youtube"; tc.wait(100)
+        check(!backdrop.loaded, "release on app launch")
+        Tv.launching = ""; tc.wait(320)
+      }
       tc.wait(160)
       press(Qt.Key_Right)
       check(home.focusedApp.id === "netflix", "right")
@@ -113,6 +156,7 @@ ShellRoot {
       press(Qt.Key_Return)
       tc.wait(60)
       check(Tv.guideShown, "guide from top bar")
+      if (live) check(!backdrop.playing, "pause on guide")
       snap("guide")
       press(Qt.Key_Down)
       press(Qt.Key_Down)
@@ -120,6 +164,16 @@ ShellRoot {
       check(Tv.sleepChoice === 15 && Tv.sleepAt > Date.now(), "timer on")
       press(Qt.Key_Left)
       check(Tv.sleepAt === 0, "timer off")
+      press(Qt.Key_Down); press(Qt.Key_Down); press(Qt.Key_Down)
+      press(Qt.Key_Return); tc.wait(50)
+      check(Sfx.enabled && Sfx.pack === "felt", "Guide enables Felt")
+      Sfx.play("move")
+      var lastTap = Sfx.lastAt.move
+      Sfx.play("move")
+      check(!!lastTap && lastTap === Sfx.lastAt.move, "fast repeat suppression")
+      press(Qt.Key_Return); tc.wait(60)
+      check(!Sfx.enabled && !Object.keys(Sfx.players).length, "Guide silences cues")
+      check(Tv.settings.lastSoundPack === "felt", "remember muted pack")
       press(Qt.Key_Escape)
       tc.wait(50)
       check(!Tv.guideShown, "guide back")
@@ -127,6 +181,7 @@ ShellRoot {
       press(Qt.Key_Return)
       tc.wait(120)
       check(Tv.screen === "allapps" && screen.item.searching, "OSK from search")
+      check(!backdrop.playing, "no background playback in search")
       snap("search")
       press(Qt.Key_Return)
       check(screen.item.query === "q", "D-pad typing")
@@ -200,6 +255,28 @@ ShellRoot {
       check(screen.item.category === "bluetooth", "setting navigation")
       press(Qt.Key_Escape); tc.wait(50)
       check(Tv.screen === "home", "back from settings")
+      Tv.open(Tv.appIndex.orbit); tc.wait(80)
+      var orbit = screen.item
+      check(orbit.phase === "ready", "Orbit ready")
+      check(!backdrop.playing, "wallpaper idle during play")
+      press(Qt.Key_Return); tc.wait(300)
+      check(orbit.phase === "playing" && orbit.angle > 1, "Orbit moving")
+      snap("orbit")
+      Tv.guideKey(); tc.wait(60)
+      var pausedAt = orbit.angle
+      tc.wait(180)
+      check(orbit.phase === "paused" && pausedAt === orbit.angle, "background animation stopped")
+      Tv.guideKey(); tc.wait(60)
+      press(Qt.Key_Return)
+      orbit.target = Math.round(orbit.angle)
+      press(Qt.Key_Return)
+      check(orbit.score === 1, "Orbit catch")
+      press(Qt.Key_Return)
+      check(orbit.phase === "miss" && Tv.settings.orbitBest === 1, "Orbit miss and high score")
+      press(Qt.Key_Return)
+      check(orbit.phase === "playing" && orbit.score === 0, "Orbit retry")
+      press(Qt.Key_Escape); tc.wait(60)
+      check(Tv.screen === "home", "Orbit back")
       Tv.open(Tv.appIndex.echo); tc.wait(40)
       var game = screen.item
       check(game.ready, "Echo ready")
@@ -224,6 +301,7 @@ ShellRoot {
       Tv.sleepAt = Date.now() - 1
       tc.wait(1150)
       check(Tv.ambient && !Tv.sleepAt, "timer expiry")
+      check(!backdrop.loaded, "decoder unloaded in ambient")
       Tv.homeKey()
       check(!Tv.ambient, "wake")
       Tv.show("allapps", { initial: "zzzzzznosuchapp" }); tc.wait(40)

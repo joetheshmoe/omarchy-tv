@@ -78,6 +78,8 @@ ShellRoot {
           case "power": return powerScreen
           case "allapps": return allAppsScreen
           case "media": return mediaScreen
+          case "wallpaper": return wallpaperScreen
+          case "orbit": return orbitScreen
           case "echo": return echoScreen
           case "omarchymenu": return omarchyMenuScreen
           case "addapp": return addAppScreen
@@ -92,6 +94,8 @@ ShellRoot {
     Component { id: powerScreen; PowerScreen {} }
     Component { id: allAppsScreen; AllAppsScreen {} }
     Component { id: mediaScreen; MediaScreen {} }
+    Component { id: wallpaperScreen; WallpaperScreen {} }
+    Component { id: orbitScreen; OrbitScreen {} }
     Component { id: echoScreen; EchoScreen {} }
     Component { id: omarchyMenuScreen; OmarchyMenuScreen {} }
     Component { id: addAppScreen; AddAppScreen {} }

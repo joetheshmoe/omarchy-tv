@@ -12,19 +12,30 @@ Singleton {
   id: root
 
   readonly property var events: ["move", "select", "back", "open", "close", "toggle", "guide", "type", "error", "notify"]
-  readonly property var builtinPacks: ["soft", "retro", "glass"]
+  readonly property var builtinPacks: ["felt", "soft", "retro", "glass"]
   property var userPacks: []
   readonly property var packs: builtinPacks.concat(userPacks.filter(function(p) { return builtinPacks.indexOf(p) < 0 }))
 
-  readonly property string pack: Tv.settings.sounds === undefined ? "soft" : String(Tv.settings.sounds)
+  readonly property string pack: Tv.settings.sounds === undefined ? "felt" : String(Tv.settings.sounds)
   readonly property bool enabled: pack !== "off" && pack !== ""
   readonly property real volume: Tv.settings.soundVolume === undefined ? 0.6 : Tv.settings.soundVolume
   readonly property string userDir: Tv.configDir + "/sounds"
 
   function packLabel(p) {
-    var names = { off: "Off", soft: "Soft", retro: "Retro", glass: "Glass" }
+    var names = { off: "Off", felt: "Felt", soft: "Soft", retro: "Retro", glass: "Glass" }
     return names[p] || p
   }
+
+  function toggle() {
+    if (enabled) {
+      Tv.setSetting("sounds", "off")
+    } else {
+      var last = Tv.settings.lastSoundPack
+      Tv.setSetting("sounds", packs.includes(last) ? last : "felt")
+      preview.restart()
+    }
+  }
+  Timer { id: preview; interval: 250; onTriggered: root.play("select") }
 
   function fileFor(event) {
     var dir = userPacks.indexOf(pack) >= 0 ? userDir + "/" + pack : Tv.tvRoot + "/sounds/" + pack
@@ -34,7 +45,7 @@ Singleton {
   // One preloaded effect per event; switching packs just swaps sources.
   property var players: ({})
   Instantiator {
-    active: Tv.settingsLoaded && root.enabled && !root.silent
+    active: Tv.settingsLoaded && root.enabled && root.volume > 0 && !root.silent
     model: root.events
     delegate: SoundEffect {
       required property string modelData
@@ -56,13 +67,14 @@ Singleton {
   property var lastAt: ({})
   property real lastAny: 0
   function play(event) {
-    if (!enabled) return
+    if (!enabled || volume <= 0 || !Tv.settingsLoaded) return
     var now = Date.now()
     // A notification right on top of another sound would only clutter it.
     if (event === "notify" && now - lastAny < 250) return
+    // Mouse sweeps, held buttons and fast typing should stay quiet.
+    var minimum = event === "move" ? 105 : event === "type" ? 75 : 45
+    if (now - (lastAt[event] || 0) < minimum) return
     lastAny = now
-    // Key repeat and quick bursts: one blip per 35 ms per event.
-    if (now - (lastAt[event] || 0) < 35) return
     lastAt[event] = now
     var p = players[event]
     if (p) p.play()

@@ -3,7 +3,8 @@
 
 Every sound is synthesized here (no samples, no licences to worry about):
 
-  soft   rounded sine blips, quiet and warm (the default)
+  felt   short muted mallet taps (the default)
+  soft   rounded sine blips, quiet and warm
   retro  8-bit square and pulse chirps
   glass  bright FM bells
 
@@ -79,6 +80,33 @@ def noise(dur, curve=10.0, lowpass=0.2):
     return y * env(n, curve=curve)
 
 
+def felt():
+    # Quiet, related mallet notes. Ease both ends so rapid presses never click.
+    def tap(freq, dur, gain=0.17):
+        t = np.arange(int(RATE * dur)) / RATE
+        phase = 2 * np.pi * freq * t
+        body = np.sin(phase) + 0.17 * np.sin(phase * 2.01) * np.exp(-80 * t)
+        envelope = (1 - np.exp(-t * 650)) * np.exp(-5 * t / dur)
+        envelope *= np.minimum(1, (dur - t) * 150)
+        return gain * body * envelope
+
+    def pair(low, high, gain=0.17):
+        return mix(tap(low, 0.115, gain), np.pad(tap(high, 0.145, gain * 0.8), (int(RATE * 0.05), 0)))
+
+    return {
+        "move": tap(587, 0.065, 0.115),
+        "type": tap(740, 0.042, 0.085),
+        "select": tap(880, 0.115),
+        "toggle": tap(659, 0.085, 0.14),
+        "back": tap(392, 0.11),
+        "open": pair(440, 659),
+        "close": pair(587, 392, 0.15),
+        "guide": pair(587, 880),
+        "notify": pair(740, 988, 0.14),
+        "error": pair(330, 294, 0.18),
+    }
+
+
 def soft():
     return {
         "move": tone(880, 0.045, curve=14) * 0.35,
@@ -138,7 +166,7 @@ def write(path, data):
 
 def main():
     out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "sounds")
-    for name, pack in (("soft", soft()), ("retro", retro()), ("glass", glass())):
+    for name, pack in (("felt", felt()), ("soft", soft()), ("retro", retro()), ("glass", glass())):
         d = os.path.join(out, name)
         os.makedirs(d, exist_ok=True)
         for event, data in pack.items():
