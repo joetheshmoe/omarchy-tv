@@ -5,6 +5,7 @@
 #   omarchy-tv [start]      Open the TV session, fullscreen on the desktop
 #   omarchy-tv stop         Close every TV app, then the session
 #   omarchy-tv status       Show whether it is running, and its apps
+#   omarchy-tv controller   Show current input mode and controller connection log
 #   omarchy-tv test         Start a hidden session (headless 1080p output)
 #   omarchy-tv shot FILE    Screenshot the session (works hidden too)
 #   omarchy-tv key KEY...   Send keys to the session (wtype -k names)
@@ -237,6 +238,15 @@ start) require_control; start_session 0 ;;
 test) require_control; start_session 1 ;;
 stop) stop_session ;;
 restart) require_control; stop_session; start_session 0 ;;
+controller)
+  if [[ -r $state/input-mode ]]; then printf 'Mode: %s\n' "$(<"$state/input-mode")"; fi
+  if [[ -r $state/gamepad.log ]]; then
+    tail -25 "$state/gamepad.log"
+  else
+    echo "No controller log. Open the updated Omarchy TV first." >&2
+    exit 1
+  fi
+  ;;
 status)
   if running && session_env; then
     echo "running: $HYPRLAND_INSTANCE_SIGNATURE ($WAYLAND_DISPLAY)"

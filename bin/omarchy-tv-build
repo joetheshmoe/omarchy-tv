@@ -9,6 +9,20 @@ out=${XDG_CACHE_HOME:-$HOME/.cache}/omarchy-tv
 src="$root/helpers"
 mkdir -p "$out"
 
+if [[ ${1:-} == --remote ]]; then
+  if [[ ! -f $out/tv-remote.so || $src/tv-remote.c -nt $out/tv-remote.so || $src/tv-remote.xml -nt $out/tv-remote.so ]]; then
+    build=$(mktemp -d "$out/remote.XXXXXX")
+    trap 'rm -rf "$build"' EXIT
+    wayland-scanner client-header "$src/tv-remote.xml" "$build/tv-remote-client.h"
+    wayland-scanner private-code "$src/tv-remote.xml" "$build/tv-remote-protocol.c"
+    cc -shared -fPIC -O2 -Wall -Wextra -I"$build" -o "$build/tv-remote.so" "$src/tv-remote.c" "$build/tv-remote-protocol.c" \
+      $(pkg-config --cflags --libs wayland-client xkbcommon)
+    mv "$build/tv-remote.so" "$out/tv-remote.so"
+  fi
+  echo "$out/tv-remote.so"
+  exit 0
+fi
+
 if [[ ! -x $out/tv-ime || $src/tv-ime.c -nt $out/tv-ime || $src/input-method-unstable-v2.xml -nt $out/tv-ime ]]; then
   command -v cc >/dev/null && command -v wayland-scanner >/dev/null || {
     echo "omarchy-tv-build: needs a C compiler and wayland-scanner for the on-screen keyboard's auto popup" >&2

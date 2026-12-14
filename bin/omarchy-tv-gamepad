@@ -21,9 +21,10 @@ applies in $OMARCHY_TV_STATE/input-mode (remote | pointer | gamepad).
 Desktop gamepad mappers (omarchy-gamepad.service) are paused for the session
 and started again when it ends, so presses are never doubled.
 
-No dependencies beyond Python: plain ioctls on /dev/input and /dev/uinput.
+Use the nested Wayland seat, with /dev/uinput as a compatibility fallback.
 """
 
+import ctypes
 import errno
 import fcntl
 import os
@@ -118,6 +119,32 @@ def bits(fd, ev, count):
     return {i for i in range(count) if buf[i // 8] & (1 << (i % 8))}
 
 
+class WaylandRemote:
+    """Keyboard and pointer on the TV seat only. No privileged device output."""
+    def __init__(self):
+        build = os.path.join(os.path.dirname(os.path.realpath(__file__)), "omarchy-tv-build")
+        path = subprocess.check_output([build, "--remote"], text=True, timeout=20).strip()
+        self.lib = ctypes.CDLL(path)
+        self.lib.remote_close.restype = None
+        self.lib.remote_event.argtypes = [ctypes.c_int] * 3
+        self.fd = self.lib.remote_open()
+        if self.fd < 0:
+            self.close()
+            raise OSError({-1: "no display", -2: "virtual keyboard or pointer unavailable",
+                           -3: "keymap creation failed", -4: "compositor rejected keyboard"}[self.fd])
+
+    def send(self, *events):
+        for event in events:
+            if self.lib.remote_event(*event) < 0:
+                raise BrokenPipeError("TV compositor disconnected")
+
+    def dispatch(self):
+        return self.lib.remote_dispatch() >= 0
+
+    def close(self):
+        self.lib.remote_close()
+
+
 class UInput:
     def __init__(self, name, product, keys=(), rels=()):
         self.fd = os.open("/dev/uinput", os.O_WRONLY | os.O_NONBLOCK)
@@ -173,10 +200,12 @@ def is_gamepad(fd):
 
 
 class Bridge:
-    def __init__(self):
-        self.remote = UInput(b"Omarchy TV Remote", 0x0104, keys=OUT_KEYS)
-        self.pointer = UInput(b"Omarchy TV Pointer", 0x0105, keys=(BTN_LEFT, BTN_RIGHT, BTN_MIDDLE),
-                              rels=(REL_X, REL_Y, REL_WHEEL, REL_HWHEEL))
+    def __init__(self, wayland=None):
+        self.wayland = wayland
+        self.remote = wayland or UInput(b"Omarchy TV Remote", 0x0104, keys=OUT_KEYS)
+        self.pointer = wayland or UInput(b"Omarchy TV Pointer", 0x0105, keys=(BTN_LEFT, BTN_RIGHT, BTN_MIDDLE),
+                                         rels=(REL_X, REL_Y, REL_WHEEL, REL_HWHEEL))
+        self.scan_status = None
         self.pads = {}
         self.held = {}
         self.last_press = {}
@@ -229,8 +258,10 @@ class Bridge:
         self.last_scan = time.monotonic()
         try:
             names = [n for n in os.listdir("/dev/input") if n.startswith("event")]
-        except OSError:
-            return
+        except OSError as e:
+            names = []
+            if self.scan_status is None:
+                print("Cannot scan gamepads:", e, flush=True)
         for name in names:
             path = "/dev/input/" + name
             if path in self.pads:
@@ -251,8 +282,12 @@ class Bridge:
                 continue
             self.pads[path] = Pad(path, fd)
             print("gamepad:", path, label.decode(errors="replace"), flush=True)
+        if not self.pads and self.scan_status != 0:
+            print("Waiting for a readable gamepad under /dev/input", flush=True)
+        self.scan_status = len(self.pads)
 
     def drop(self, pad):
+        print("disconnected:", pad.path, flush=True)
         self.pads.pop(pad.path, None)
         try:
             os.close(pad.fd)
@@ -298,12 +333,18 @@ class Bridge:
         if now - self.last_press.get(key, 0) < DEDUPE:
             return
         self.last_press[key] = now
-        self.remote.send((EV_KEY, key, 1))
+        # A Wayland keyboard has no evdev value 2. Tap directions ourselves
+        # to keep Qt's desktop auto-repeat from racing our TV repeat timer.
+        if self.wayland and key in REPEATING:
+            self.tap(key)
+        else:
+            self.remote.send((EV_KEY, key, 1))
         self.held[key] = now + REPEAT_DELAY if key in REPEATING else None
 
     def release(self, key):
         if key in self.held:
-            self.remote.send((EV_KEY, key, 0))
+            if not self.wayland or key not in REPEATING:
+                self.remote.send((EV_KEY, key, 0))
             del self.held[key]
 
     def tap(self, key):
@@ -395,7 +436,10 @@ class Bridge:
         self.last_tick = now
         for key, due in list(self.held.items()):
             if due is not None and now >= due:
-                self.remote.send((EV_KEY, key, 2))
+                if self.wayland:
+                    self.tap(key)
+                else:
+                    self.remote.send((EV_KEY, key, 2))
                 self.held[key] = now + REPEAT_RATE
         for key, entry in list(self.long.items()):
             if not entry[1] and now - entry[0] >= LONG_PRESS:
@@ -436,6 +480,17 @@ class Bridge:
                     events.append((EV_REL, REL_HWHEEL, int(hwheel)))
                 self.pointer.send(*events)
 
+    def read_events(self, pad, data):
+        for _, _, typ, code, value in EVENT.iter_unpack(data):
+            if typ == EV_KEY and code in BUTTONS and value in (0, 1):
+                # DualSense reports each trigger as both an axis and a button.
+                if ((code == BTN_TL2 and ABS_Z in pad.axes) or
+                        (code == BTN_TR2 and ABS_RZ in pad.axes)):
+                    continue
+                self.button(BUTTONS[code], value == 1, code)
+            elif typ == EV_ABS:
+                self.axis(pad, code, value)
+
     def run(self):
         self.scan()
         while True:
@@ -444,12 +499,16 @@ class Bridge:
             busy = self.held or self.long or self.pointer_down or self.pointer_active()
             timeout = 1 / 60 if busy else 2.0
             fds = [p.fd for p in self.pads.values()]
+            if self.wayland:
+                fds.append(self.wayland.fd)
             if self.ctl is not None:
                 fds.append(self.ctl)
             try:
                 ready, _, _ = select.select(fds, [], [], timeout)
             except InterruptedError:
                 continue
+            if self.wayland and self.wayland.fd in ready and not self.wayland.dispatch():
+                return
             if self.ctl is not None and self.ctl in ready:
                 self.read_ctl()
             for pad in [p for p in self.pads.values() if p.fd in ready]:
@@ -459,12 +518,10 @@ class Bridge:
                     if e.errno in (errno.ENODEV, errno.EIO, errno.EBADF):
                         self.drop(pad)
                     continue
-                for off in range(0, len(data) - EVENT.size + 1, EVENT.size):
-                    _, _, typ, code, value = EVENT.unpack_from(data, off)
-                    if typ == EV_KEY and code in BUTTONS and value in (0, 1):
-                        self.button(BUTTONS[code], value == 1, code)
-                    elif typ == EV_ABS:
-                        self.axis(pad, code, value)
+                if not data:
+                    self.drop(pad)
+                else:
+                    self.read_events(pad, data)
             self.tick()
             if time.monotonic() - self.last_scan > 2.0:
                 self.scan()
@@ -503,23 +560,34 @@ def resume_desktop_mappers(paused):
 
 def main():
     os.makedirs(STATE, exist_ok=True)
-    paused = pause_desktop_mappers()
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     signal.signal(signal.SIGHUP, lambda *_: sys.exit(0))
+    wayland = None
+    # Only use the display inherited from the nested TV, never the host.
+    if HIS and os.environ.get("WAYLAND_DISPLAY") and os.environ.get("OMARCHY_TV_STATE"):
+        try:
+            wayland = WaylandRemote()
+        except (OSError, subprocess.SubprocessError) as error:
+            print(f"Wayland remote unavailable: {error}", flush=True)
     try:
-        bridge = Bridge()
+        bridge = Bridge(wayland)
     except OSError as e:
-        print(f"omarchy-tv-gamepad: cannot open /dev/uinput ({e.strerror}); controllers will not drive the TV", file=sys.stderr)
-        resume_desktop_mappers(paused)
+        print(f"Cannot open /dev/uinput ({e.strerror}). No controller output available.", file=sys.stderr)
         return 1
+    print("Controller output:", "TV Wayland seat" if wayland else "/dev/uinput", flush=True)
+    paused = []
     try:
+        paused = pause_desktop_mappers()
         bridge.run()
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, BrokenPipeError):
         pass
     finally:
-        bridge.remote.close()
-        bridge.pointer.close()
-        resume_desktop_mappers(paused)
+        try:
+            bridge.remote.close()
+            if not wayland:
+                bridge.pointer.close()
+        finally:
+            resume_desktop_mappers(paused)
     return 0
 
 

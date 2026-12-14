@@ -163,8 +163,16 @@ virtual keyboards work as well as USB and Bluetooth remotes. Scripts can drive t
 too: `qs -p <folder>/shell ipc call tv open youtube` (also `home`, `back`, `close`,
 `screen settings`, `volume 0.05`, `keyboard`, `pointer`, `talk`, `ask "question"`, `state`).
 
-**Controllers**: `omarchy-tv-gamepad` turns any controller into a remote, with no extra
-dependencies (it uses raw evdev and uinput):
+**Controllers.** The bridge reads gamepad events through evdev and sends controls
+directly to the nested TV's Wayland seat. The first start builds a small helper using
+a C compiler, wayland-scanner, pkg-config, wayland-client and xkbcommon. If the
+compositor lacks the virtual keyboard or pointer protocol, the bridge tries
+`/dev/uinput` as a fallback. Run `omarchy-tv controller` from the same installation
+to see the last session's input mode, backend, connections and startup errors.
+On a DualSense, use the D-pad, Cross to select, Circle to go back, PS for Home
+and Options for the tile menu. Hold Circle for Home.
+
+Controller shortcuts
 - D-pad or stick: arrows. A: OK. B: Back (hold for Home).
 - Guide: Home (hold for the assistant). X or Start: Menu. Y: play/pause.
 - Select: mouse mode. L3: keyboard. R3: hold to talk.
@@ -400,12 +408,15 @@ tests/ui.sh
 TV_WIDTH=1280 TV_ZOOM=1.4 TV_SAFE=0.08 tests/ui.sh
 TV_WIDTH=3840 TV_ZOOM=0.9 tests/ui.sh
 python3 tests/test_apps.py
+python3 tests/test_remote.py
 OMARCHY_TV_ROOT="$PWD" OMARCHY_TV_HEADLESS=1 lua tests/compositor.lua
 ```
 
 To compare launch times, set `TV_BASELINE` to an executable copy of a prior
 `bin/omarchy-tv-app` when running the Python suite. The catalog tests check arguments
 at a mock systemd boundary. They use fake installed commands and controller devices.
+The remote tests replay synthetic DualSense frames through the compiled Wayland
+client into a private socket pair and check the keymap and emitted input.
 The mpv tests use a real player with null audio and video outputs. The Lua test checks
 bindings with a simulated Hyprland API. Check physical inputs, app focus, GPU playback,
 service logins and DRM in a real session.
@@ -434,7 +445,7 @@ bin/omarchy-tv-wallpaper resolve the current image or video poster
 bin/omarchy-tv-shell    runs the Quickshell UI and restarts it if it crashes
 bin/omarchy-tv-wake     which devices can wake the computer, and turning that on
 hypr/mouse.lua          wheel, right click and button gestures
-bin/omarchy-tv-gamepad  controller to remote and mouse bridge (evdev to uinput)
+bin/omarchy-tv-gamepad  controller to remote and mouse bridge (evdev to Wayland or uinput)
 bin/omarchy-tv-voice    mic recording, transcribed by Superwhisper
 bin/omarchy-tv-ask      one question to your Omarchy agent
 bin/omarchy-tv-build    builds helpers/tv-ime.c (input method) into ~/.cache/omarchy-tv

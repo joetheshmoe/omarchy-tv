@@ -311,6 +311,7 @@ hl.on("hyprland.start", function()
 
   local start_shell = "env " .. env .. " " .. q(root .. "/bin/omarchy-tv-shell")
   local start_pad = "env " .. env .. " " .. q(root .. "/bin/omarchy-tv-gamepad")
+      .. " >" .. q(state .. "/gamepad.log") .. " 2>&1"
 
   if headless then
     -- Test mode: render to an invisible 1080p output so screenshots work while
