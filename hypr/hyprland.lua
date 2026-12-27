@@ -37,9 +37,23 @@ end
 -- ---------------------------------------------------------------------------
 -- Keyboard layout and the like come from the desktop, so a keyboard plugged
 -- into the TV types the same as it does on the desk.
+--
+-- Omarchy's own input module reads kb_layout and kb_variant from
+-- /etc/vconsole.conf, which is where the desktop's layouts live; the user's
+-- input.lua holds overrides only and names no layout, so requiring it alone
+-- left the TV with a single "us" group and nothing to switch to.
 -- ---------------------------------------------------------------------------
-package.path = home .. "/.config/?.lua;" .. root .. "/hypr/?.lua;" .. package.path
+package.path = home .. "/.config/?.lua;" .. root .. "/hypr/?.lua;" .. (os.getenv("OMARCHY_PATH") or "/usr/share/omarchy") .. "/?.lua;" .. package.path
+pcall(require, "default.hypr.helpers")
+pcall(require, "default.hypr.input")
 pcall(require, "hypr.input")
+
+-- Caps Lock alone switches the keyboard layout, exactly as on the desktop
+-- (~/.config/hypr/bindings.lua): the personal input.lua above strips Caps'
+-- XKB action (caps:none) to free the key, and this bind replaces it. The TV
+-- has no scroll overview, so there is no SUPER + Caps chord to share it with.
+-- Alt + Right Alt keeps working as grp:alts_toggle.
+hl.bind("code:66", hl.dsp.exec_cmd("hyprctl switchxkblayout all next"), { ignore_mods = true })
 
 -- ---------------------------------------------------------------------------
 -- Display
